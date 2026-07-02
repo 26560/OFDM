@@ -1,0 +1,244 @@
+import type { ComplexPoint, Metrics, ResourceCell, Visuals, WavePoint } from "../types/simulation";
+
+const COLORS = {
+  ink: "#263238",
+  muted: "#70808a",
+  grid: "#d8e0e6",
+  data: "#2f80ed",
+  pilot: "#f2a900",
+  guard: "#d3dae0",
+  dc: "#e24b5a",
+  green: "#2a9d65",
+  red: "#d94d45",
+  purple: "#7952b3",
+};
+
+type Ctx = CanvasRenderingContext2D;
+type Area = { left: number; right: number; top: number; bottom: number };
+type Series = Array<{ x: number; y: number }>;
+
+function setup(canvas: HTMLCanvasElement) {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.max(320, rect.width * ratio);
+  canvas.height = Math.max(220, rect.height * ratio);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas context unavailable");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  ctx.font = "12px system-ui, sans-serif";
+  return { ctx, width: rect.width, height: rect.height };
+}
+
+function frame(ctx: Ctx, width: number, height: number, title: string) {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.fillText(title, 14, 22);
+}
+
+function plotArea(width: number, height: number): Area {
+  return { left: 44, right: width - 18, top: 36, bottom: height - 26 };
+}
+
+function drawAxes(ctx: Ctx, area: Area) {
+  ctx.strokeStyle = COLORS.grid;
+  ctx.beginPath();
+  ctx.moveTo(area.left, area.top);
+  ctx.lineTo(area.left, area.bottom);
+  ctx.lineTo(area.right, area.bottom);
+  ctx.stroke();
+}
+
+function range(values: number[], fallback: [number, number] = [-1, 1]): [number, number] {
+  if (!values.length) return fallback;
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (Math.abs(max - min) < 1e-9) {
+    min -= 1;
+    max += 1;
+  }
+  const pad = (max - min) * 0.08;
+  return [min - pad, max + pad];
+}
+
+function drawLine(ctx: Ctx, points: Series, area: Area, color: string, width = 1.7) {
+  if (!points.length) return;
+  const [xmin, xmax] = range(points.map((p) => p.x));
+  const [ymin, ymax] = range(points.map((p) => p.y));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = area.left + ((p.x - xmin) / (xmax - xmin)) * (area.right - area.left);
+    const y = area.bottom - ((p.y - ymin) / (ymax - ymin)) * (area.bottom - area.top);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function legend(ctx: Ctx, x: number, y: number, items: Array<[string, string]>) {
+  let offset = 0;
+  ctx.font = "12px system-ui, sans-serif";
+  for (const [text, color] of items) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + offset, y, 10, 10);
+    ctx.fillStyle = COLORS.muted;
+    ctx.fillText(text, x + offset + 14, y + 10);
+    offset += text.length * 14 + 42;
+  }
+}
+
+export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], title = "比特流") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  const count = Math.min(data?.length || 0, 120);
+  const barWidth = (area.right - area.left) / Math.max(1, count);
+  for (let i = 0; i < count; i += 1) {
+    const item = data[i];
+    ctx.fillStyle = item.error ? COLORS.red : item.y ? COLORS.data : "#aeb9c2";
+    const h = item.y ? area.bottom - area.top : (area.bottom - area.top) * 0.35;
+    ctx.fillRect(area.left + i * barWidth, area.bottom - h, Math.max(1, barWidth - 1), h);
+  }
+}
+
+export function renderWave(canvas: HTMLCanvasElement, data: WavePoint[], title = "时域波形") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.data, 1.4);
+  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.mag })), area, COLORS.green, 1.2);
+  legend(ctx, area.left + 10, area.top + 12, [["实部", COLORS.data], ["幅度", COLORS.green]]);
+}
+
+export function renderSpectrum(canvas: HTMLCanvasElement, data: Series, title = "频谱") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  drawLine(ctx, data || [], area, COLORS.purple, 1.5);
+}
+
+export function renderConstellation(canvas: HTMLCanvasElement, points: ComplexPoint[], ideal: ComplexPoint[], title = "星座图") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  const all = [...(points || []), ...(ideal || [])];
+  const ext = Math.max(1.15, ...all.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y))));
+  const sx = (x: number) => area.left + ((x + ext) / (2 * ext)) * (area.right - area.left);
+  const sy = (y: number) => area.bottom - ((y + ext) / (2 * ext)) * (area.bottom - area.top);
+  ctx.strokeStyle = "#c9d3da";
+  ctx.beginPath();
+  ctx.moveTo(sx(-ext), sy(0));
+  ctx.lineTo(sx(ext), sy(0));
+  ctx.moveTo(sx(0), sy(-ext));
+  ctx.lineTo(sx(0), sy(ext));
+  ctx.stroke();
+  for (const point of ideal || []) {
+    ctx.strokeStyle = COLORS.red;
+    ctx.beginPath();
+    ctx.arc(sx(point.x), sy(point.y), 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.72;
+  for (const point of points || []) {
+    ctx.fillStyle = COLORS.data;
+    ctx.beginPath();
+    ctx.arc(sx(point.x), sy(point.y), 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  legend(ctx, area.left + 10, area.top + 12, [["处理点", COLORS.data], ["理想点", COLORS.red]]);
+}
+
+export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCell[], title = "资源栅格") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  const symbols = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
+  const subs = [...new Set((cells || []).map((c) => c.subcarrier))].sort((a, b) => a - b);
+  const minSub = subs[0] ?? -32;
+  const maxSub = subs[subs.length - 1] ?? 31;
+  const rows = maxSub - minSub + 1;
+  const cellWidth = (area.right - area.left) / symbols;
+  const cellHeight = (area.bottom - area.top) / rows;
+  const color: Record<ResourceCell["kind"], string> = {
+    data: COLORS.data,
+    pilot: COLORS.pilot,
+    guard: COLORS.guard,
+    dc: COLORS.red,
+    active: COLORS.green,
+  };
+  for (const cell of cells || []) {
+    const x = area.left + cell.symbol * cellWidth;
+    const y = area.bottom - (cell.subcarrier - minSub + 1) * cellHeight;
+    ctx.fillStyle = color[cell.kind] || "#eef2f5";
+    ctx.fillRect(x, y, Math.max(1, cellWidth - 1), Math.max(1, cellHeight - 1));
+  }
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+  legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+}
+
+export function renderChannel(canvas: HTMLCanvasElement, data: Visuals["channelFrequency"], impulse: WavePoint[], title = "信道响应") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.true })), area, COLORS.data, 1.7);
+  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.estimated })), area, COLORS.pilot, 1.5);
+  legend(ctx, area.left + 10, area.top + 12, [["真实 H(f)", COLORS.data], ["估计 H(f)", COLORS.pilot]]);
+  if (impulse?.length) {
+    ctx.fillStyle = COLORS.green;
+    const maxMag = Math.max(...impulse.map((p) => p.mag), 1e-9);
+    impulse.forEach((tap, i) => {
+      const x = area.right - 78 + i * 16;
+      const h = (tap.mag / maxMag) * 42;
+      ctx.fillRect(x, area.bottom - h, 8, h);
+    });
+    ctx.fillStyle = COLORS.muted;
+    ctx.fillText("h[n]", area.right - 78, area.bottom - 48);
+  }
+}
+
+export function renderBER(canvas: HTMLCanvasElement, curve: Visuals["berCurve"], metrics: Partial<Metrics>, title = "BER / EVM") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  drawLine(ctx, (curve || []).map((p) => ({ x: p.snr, y: Math.log10(Math.max(p.ber, 1e-5)) })), area, COLORS.red, 1.8);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = "700 22px system-ui, sans-serif";
+  ctx.fillText(`BER ${formatMetric(metrics.ber)}`, area.left + 12, area.top + 52);
+  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.fillStyle = COLORS.green;
+  ctx.fillText(`EVM ${((metrics.evm || 0) * 100).toFixed(1)}%`, area.left + 12, area.top + 80);
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.fillText("曲线纵轴为 log10(BER)，越低越好", area.left + 12, area.bottom - 8);
+}
+
+export function renderCpCompare(canvas: HTMLCanvasElement, data: Visuals["cpCompare"], title = "CP 前后对比") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  drawAxes(ctx, area);
+  drawLine(ctx, (data?.with || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.pilot, 1.5);
+  drawLine(ctx, (data?.without || []).map((p) => ({ x: p.x + (data?.cpLength || 0), y: p.real })), area, COLORS.data, 1.2);
+  legend(ctx, area.left + 10, area.top + 12, [["加 CP", COLORS.pilot], ["原符号", COLORS.data]]);
+}
+
+function formatMetric(value = 0) {
+  if (value === 0) return "0";
+  if (value < 0.001) return value.toExponential(2);
+  return value.toFixed(4);
+}
+
