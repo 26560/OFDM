@@ -96,16 +96,47 @@ function legend(ctx: Ctx, x: number, y: number, items: Array<[string, string]>) 
 export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], title = "比特流") {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
-  const area = plotArea(width, height);
-  drawAxes(ctx, area);
-  const count = Math.min(data?.length || 0, 120);
-  const barWidth = (area.right - area.left) / Math.max(1, count);
+  const area = { ...plotArea(width, height), left: 24, right: width - 18 };
+  const count = Math.min(data?.length || 0, 160);
+  const labelWidth = 28;
+  const laneGap = 8;
+  const laneHeight = Math.min(30, Math.max(16, ((area.bottom - area.top) - laneGap - 28) / 2));
+  const oneLaneY = area.top + 10;
+  const zeroLaneY = oneLaneY + laneHeight + laneGap;
+  const bitLeft = area.left + labelWidth;
+  const bitWidth = area.right - bitLeft;
+  const cellWidth = bitWidth / Math.max(1, count);
+  const markerWidth = Math.max(1.5, Math.min(8, cellWidth * 0.72));
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(area.left, oneLaneY, area.right - area.left, laneHeight);
+  ctx.fillRect(area.left, zeroLaneY, area.right - area.left, laneHeight);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(area.left, oneLaneY, area.right - area.left, laneHeight);
+  ctx.strokeRect(area.left, zeroLaneY, area.right - area.left, laneHeight);
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText("1", area.left + 10, oneLaneY + laneHeight * 0.64);
+  ctx.fillText("0", area.left + 10, zeroLaneY + laneHeight * 0.64);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.beginPath();
+  ctx.moveTo(bitLeft - 6, oneLaneY);
+  ctx.lineTo(bitLeft - 6, zeroLaneY + laneHeight);
+  ctx.stroke();
+
   for (let i = 0; i < count; i += 1) {
     const item = data[i];
-    ctx.fillStyle = item.error ? COLORS.red : item.y ? COLORS.data : "#aeb9c2";
-    const h = item.y ? area.bottom - area.top : (area.bottom - area.top) * 0.35;
-    ctx.fillRect(area.left + i * barWidth, area.bottom - h, Math.max(1, barWidth - 1), h);
+    const x = bitLeft + i * cellWidth + (cellWidth - markerWidth) / 2;
+    const y = item.y ? oneLaneY : zeroLaneY;
+    ctx.fillStyle = item.error ? COLORS.red : item.y ? COLORS.data : "#94a3b8";
+    ctx.fillRect(x, y + 4, markerWidth, laneHeight - 8);
+    if (item.error) {
+      ctx.strokeStyle = COLORS.red;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - 1, y + 3, markerWidth + 2, laneHeight - 6);
+    }
   }
+  legend(ctx, bitLeft, area.bottom - 12, [["bit=1", COLORS.data], ["bit=0", "#94a3b8"], ["错误", COLORS.red]]);
 }
 
 export function renderWave(canvas: HTMLCanvasElement, data: WavePoint[], title = "时域波形") {
@@ -241,4 +272,3 @@ function formatMetric(value = 0) {
   if (value < 0.001) return value.toExponential(2);
   return value.toFixed(4);
 }
-

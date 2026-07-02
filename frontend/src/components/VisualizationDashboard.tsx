@@ -51,9 +51,11 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
     return <main className="workspace"><section className="main-visual" /></main>;
   }
 
+  const isBitStep = step?.focus === "bits";
+
   return (
-    <main className="workspace">
-      <section className="main-visual">
+    <main className={`workspace ${isBitStep ? "bit-workspace" : ""}`}>
+      <section className={`main-visual ${isBitStep ? "bit-main-visual" : ""}`}>
         <div className="visual-header">
           <div>
             <span>{step?.group || "OFDM"}</span>
