@@ -37,6 +37,7 @@ export interface Metrics {
   ber: number;
   errors: number;
   bitCount: number;
+  sourceBitCount: number;
   evm: number;
   snrDb: number;
   dataSubcarriers: number;
@@ -65,6 +66,7 @@ export interface ResourceCell {
 }
 
 export interface Visuals {
+  sourceBits: Array<{ x: number; y: number; error?: boolean }>;
   bits: Array<{ x: number; y: number; error?: boolean }>;
   rxBits: Array<{ x: number; y: number; error?: boolean }>;
   scrambleCompare: {

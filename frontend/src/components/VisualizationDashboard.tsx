@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { SimulationStore } from "../stores/useSimulation";
 import type { Metrics, Visuals } from "../types/simulation";
 import { ChartCanvas } from "../visualizations/ChartCanvas";
+import type { SequenceWindow } from "../visualizations/renderers";
 import {
   renderBER,
   renderBits,
@@ -26,21 +27,37 @@ type ChartSpec = {
 
 export function VisualizationDashboard({ store }: { store: SimulationStore }) {
   const [engineeringDashboard, setEngineeringDashboard] = useState(false);
+  const [sequenceWindow, setSequenceWindow] = useState<SequenceWindow>({ start: 0, size: 96 });
   const step = store.steps[store.currentStep];
   const visuals = store.result?.visuals;
   const metrics = store.metrics;
+  const sequenceLength = useMemo(() => getSequenceLength(step?.id, visuals), [step?.id, visuals]);
+  const effectiveSequenceWindow = useMemo(() => {
+    const size = Math.max(1, Math.min(sequenceWindow.size, sequenceLength || sequenceWindow.size));
+    const start = Math.max(0, Math.min(sequenceWindow.start, Math.max(0, sequenceLength - size)));
+    return { start, size };
+  }, [sequenceLength, sequenceWindow]);
+
+  useEffect(() => {
+    if (sequenceLength <= 0) return;
+    setSequenceWindow((current) => {
+      const size = Math.max(1, Math.min(current.size, sequenceLength));
+      const start = Math.max(0, Math.min(current.start, Math.max(0, sequenceLength - size)));
+      return start === current.start && size === current.size ? current : { start, size };
+    });
+  }, [sequenceLength]);
 
   const drawMain = useCallback((canvas: HTMLCanvasElement) => {
     if (!visuals || !step) return;
-    drawStepMain(canvas, step.id, step.focus, step.title, visuals, metrics);
-  }, [metrics, step, visuals]);
+    drawStepMain(canvas, step.id, step.focus, step.title, visuals, metrics, effectiveSequenceWindow);
+  }, [effectiveSequenceWindow, metrics, step, visuals]);
 
   const relatedCharts = useMemo(() => {
     if (!step || !visuals) return [];
     return engineeringDashboard
       ? buildEngineeringCharts(visuals, metrics)
-      : buildContextCharts(step.id, step.focus, visuals, metrics);
-  }, [engineeringDashboard, metrics, step, visuals]);
+      : buildContextCharts(step.id, step.focus, visuals, metrics, effectiveSequenceWindow);
+  }, [effectiveSequenceWindow, engineeringDashboard, metrics, step, visuals]);
 
   if (!visuals) {
     return <main className="workspace"><section className="main-visual" /></main>;
@@ -58,6 +75,13 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
           </div>
           <p>{step?.plain || ""}</p>
         </div>
+        {sequenceLength > 0 && (
+          <SequenceWindowControl
+            length={sequenceLength}
+            value={effectiveSequenceWindow}
+            onChange={setSequenceWindow}
+          />
+        )}
         <ChartCanvas draw={drawMain} />
       </section>
       <section className="related-panel">
@@ -100,6 +124,64 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
   );
 }
 
+function SequenceWindowControl({
+  length,
+  value,
+  onChange,
+}: {
+  length: number;
+  value: SequenceWindow;
+  onChange: (window: SequenceWindow) => void;
+}) {
+  const maxSize = Math.max(1, Math.min(1024, length));
+  const size = Math.max(1, Math.min(value.size, maxSize));
+  const maxStart = Math.max(0, length - size);
+  const start = Math.max(0, Math.min(value.start, maxStart));
+
+  return (
+    <div className="sequence-window-control">
+      <div className="sequence-window-meta">
+        <span>观察窗口</span>
+        <strong>{start + 1}-{Math.min(length, start + size)} / {length}</strong>
+      </div>
+      <label>
+        <span>起点</span>
+        <input
+          type="range"
+          min={0}
+          max={maxStart}
+          step={1}
+          value={start}
+          onChange={(event) => onChange({ start: Number(event.target.value), size })}
+        />
+      </label>
+      <label>
+        <span>长度</span>
+        <input
+          type="range"
+          min={1}
+          max={maxSize}
+          step={1}
+          value={size}
+          onChange={(event) => {
+            const nextSize = Number(event.target.value);
+            onChange({ start: Math.min(start, Math.max(0, length - nextSize)), size: nextSize });
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
+function getSequenceLength(stepId: string | undefined, visuals: Visuals | undefined) {
+  if (!stepId || !visuals) return 0;
+  if (stepId === "source") return Math.min(visuals.bits?.length || 0, visuals.rxBits?.length || 0);
+  if (stepId === "scramble") return Math.min(visuals.scrambleCompare?.inputBits?.length || 0, visuals.scrambleCompare?.outputBits?.length || 0);
+  if (stepId === "serial_parallel") return visuals.mappedConstellation?.length || 0;
+  if (stepId === "recover") return visuals.rxBits?.length || 0;
+  return 0;
+}
+
 function drawStepMain(
   canvas: HTMLCanvasElement,
   stepId: string,
@@ -107,11 +189,12 @@ function drawStepMain(
   title: string,
   visuals: Visuals,
   metrics?: Partial<Metrics>,
+  sequenceWindow?: SequenceWindow,
 ) {
   if (stepId === "serial_parallel") {
-    renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title);
+    renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title, metrics, sequenceWindow);
   } else if (stepId === "scramble") {
-    renderScrambleCompare(canvas, visuals.scrambleCompare, title);
+    renderScrambleCompare(canvas, visuals.scrambleCompare, title, sequenceWindow);
   } else if (stepId === "resource_grid") {
     renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", title);
   } else if (stepId === "pilots") {
@@ -121,7 +204,7 @@ function drawStepMain(
   } else if (stepId === "sync") {
     renderWave(canvas, visuals.rxWaveform, title);
   } else if (focus === "bits") {
-    renderBits(canvas, stepId === "recover" ? visuals.rxBits : visuals.bits, title);
+    renderBits(canvas, stepId === "recover" ? visuals.rxBits : visuals.bits, title, sequenceWindow);
   } else if (focus === "resource") {
     renderResourceGrid(canvas, visuals.resourceGrid, title);
   } else if (focus === "constellation") {
@@ -176,7 +259,7 @@ function buildEngineeringCharts(visuals: Visuals, metrics?: Partial<Metrics>): C
   ];
 }
 
-function buildContextCharts(stepId: string, focus: string | undefined, visuals: Visuals, metrics?: Partial<Metrics>): ChartSpec[] {
+function buildContextCharts(stepId: string, focus: string | undefined, visuals: Visuals, metrics?: Partial<Metrics>, sequenceWindow?: SequenceWindow): ChartSpec[] {
   if (focus === "bits" || stepId === "source" || stepId === "recover" || stepId === "scramble") {
     if (stepId === "scramble") {
       return [
@@ -188,7 +271,7 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
         {
           id: "source-bits",
           title: "输入比特参考",
-          draw: (canvas) => renderBits(canvas, visuals.scrambleCompare.inputBits, "输入比特参考"),
+          draw: (canvas) => renderBits(canvas, visuals.scrambleCompare.inputBits, "输入比特参考", sequenceWindow),
         },
       ];
     }
@@ -196,12 +279,12 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
       {
         id: "tx-bits",
         title: "发送比特流",
-        draw: (canvas) => renderBits(canvas, visuals.bits, "发送比特流"),
+        draw: (canvas) => renderBits(canvas, visuals.bits, stepId === "source" ? "本帧发送比特" : "发送比特流", sequenceWindow),
       },
       {
         id: "rx-bits",
         title: "恢复比特与错误点",
-        draw: (canvas) => renderBits(canvas, visuals.rxBits, "恢复比特与错误点"),
+        draw: (canvas) => renderBits(canvas, visuals.rxBits, "恢复比特与错误点", sequenceWindow),
       },
       {
         id: "ber",
@@ -237,7 +320,7 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
         {
           id: "serial-parallel",
           title: "串并分块",
-          draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块"),
+          draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块", metrics, sequenceWindow),
         },
         {
           id: "mapped-constellation",
@@ -325,7 +408,7 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
       {
         id: "rx-bits",
         title: "错误比特标记",
-        draw: (canvas) => renderBits(canvas, visuals.rxBits, "错误比特标记"),
+        draw: (canvas) => renderBits(canvas, visuals.rxBits, "错误比特标记", sequenceWindow),
       },
     ];
   }

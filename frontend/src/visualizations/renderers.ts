@@ -17,6 +17,16 @@ const COLORS = {
 type Ctx = CanvasRenderingContext2D;
 type Area = { left: number; right: number; top: number; bottom: number };
 type Series = Array<{ x: number; y: number }>;
+export type SequenceWindow = { start: number; size: number };
+
+type BitPoint = { x: number; y: number; error?: boolean };
+
+function clampWindow(total: number, window?: SequenceWindow) {
+  const safeTotal = Math.max(0, total);
+  const size = Math.max(1, Math.min(window?.size || Math.min(96, safeTotal || 96), safeTotal || 1));
+  const start = Math.max(0, Math.min(window?.start || 0, Math.max(0, safeTotal - size)));
+  return { start, end: Math.min(safeTotal, start + size), size };
+}
 
 function setup(canvas: HTMLCanvasElement) {
   const rect = canvas.getBoundingClientRect();
@@ -94,96 +104,150 @@ function legend(ctx: Ctx, x: number, y: number, items: Array<[string, string]>) 
   }
 }
 
-export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], title = "比特流") {
+export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], title = "比特流", window?: SequenceWindow) {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
-  const area = { ...plotArea(width, height), left: 24, right: width - 18 };
-  const count = Math.min(data?.length || 0, 160);
+  const area = { ...plotArea(width, height), left: 24, right: width - 18, top: 58, bottom: height - 30 };
+  const count = data?.length || 0;
+  const win = clampWindow(count, window);
+  const gap = 34;
+  const fullHeight = Math.max(58, Math.min(82, (area.bottom - area.top - gap) * 0.42));
+  const fullArea = { ...area, bottom: area.top + fullHeight };
+  const zoomArea = { ...area, top: fullArea.bottom + gap };
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(`完整序列 ${count} bit`, area.left, fullArea.top - 10);
+  drawBitLanes(ctx, data || [], fullArea, { selection: win, dense: true });
+  ctx.fillStyle = COLORS.muted;
+  ctx.fillText(`短窗口 ${win.start + 1}-${win.end}`, area.left, zoomArea.top - 10);
+  drawBitLanes(ctx, (data || []).slice(win.start, win.end), zoomArea, { dense: false });
+  legend(ctx, area.left + 34, area.bottom + 4, [["bit=1", COLORS.data], ["bit=0", "#94a3b8"], ["错误", COLORS.red]]);
+}
+
+function drawBitLanes(
+  ctx: Ctx,
+  data: BitPoint[],
+  area: Area,
+  options: { selection?: { start: number; end: number }; dense?: boolean } = {},
+) {
   const labelWidth = 28;
-  const laneGap = 8;
-  const laneHeight = Math.min(30, Math.max(16, ((area.bottom - area.top) - laneGap - 28) / 2));
-  const oneLaneY = area.top + 10;
+  const laneGap = Math.max(5, Math.min(8, (area.bottom - area.top) * 0.08));
+  const laneHeight = Math.max(11, ((area.bottom - area.top) - laneGap) / 2);
+  const oneLaneY = area.top;
   const zeroLaneY = oneLaneY + laneHeight + laneGap;
   const bitLeft = area.left + labelWidth;
-  const bitWidth = area.right - bitLeft;
+  const bitWidth = Math.max(1, area.right - bitLeft);
+  const count = data.length;
   const cellWidth = bitWidth / Math.max(1, count);
-  const markerWidth = Math.max(1.5, Math.min(8, cellWidth * 0.72));
+  const markerWidth = options.dense ? Math.max(0.35, cellWidth - 0.3) : Math.max(1.5, Math.min(9, cellWidth * 0.72));
 
   ctx.fillStyle = "#f8fafc";
   ctx.fillRect(area.left, oneLaneY, area.right - area.left, laneHeight);
   ctx.fillRect(area.left, zeroLaneY, area.right - area.left, laneHeight);
   ctx.strokeStyle = COLORS.grid;
+  ctx.lineWidth = 1;
   ctx.strokeRect(area.left, oneLaneY, area.right - area.left, laneHeight);
   ctx.strokeRect(area.left, zeroLaneY, area.right - area.left, laneHeight);
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillText("1", area.left + 10, oneLaneY + laneHeight * 0.64);
   ctx.fillText("0", area.left + 10, zeroLaneY + laneHeight * 0.64);
-  ctx.strokeStyle = COLORS.grid;
-  ctx.beginPath();
-  ctx.moveTo(bitLeft - 6, oneLaneY);
-  ctx.lineTo(bitLeft - 6, zeroLaneY + laneHeight);
-  ctx.stroke();
 
   for (let i = 0; i < count; i += 1) {
     const item = data[i];
     const x = bitLeft + i * cellWidth + (cellWidth - markerWidth) / 2;
     const y = item.y ? oneLaneY : zeroLaneY;
     ctx.fillStyle = item.error ? COLORS.red : item.y ? COLORS.data : "#94a3b8";
-    ctx.fillRect(x, y + 4, markerWidth, laneHeight - 8);
-    if (item.error) {
+    ctx.fillRect(x, y + 3, markerWidth, Math.max(5, laneHeight - 6));
+    if (item.error && !options.dense) {
       ctx.strokeStyle = COLORS.red;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x - 1, y + 3, markerWidth + 2, laneHeight - 6);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(x - 1, y + 2, markerWidth + 2, Math.max(5, laneHeight - 5));
     }
   }
-  legend(ctx, bitLeft, area.bottom - 12, [["bit=1", COLORS.data], ["bit=0", "#94a3b8"], ["错误", COLORS.red]]);
+
+  if (options.selection && count > 0) {
+    const x = bitLeft + (options.selection.start / count) * bitWidth;
+    const w = Math.max(3, ((options.selection.end - options.selection.start) / count) * bitWidth);
+    ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
+    ctx.fillRect(x, oneLaneY, w, zeroLaneY + laneHeight - oneLaneY);
+    ctx.strokeStyle = COLORS.data;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, oneLaneY, w, zeroLaneY + laneHeight - oneLaneY);
+  }
 }
 
-export function renderScrambleCompare(canvas: HTMLCanvasElement, data: Visuals["scrambleCompare"], title = "扰码/编码/交织") {
+export function renderScrambleCompare(canvas: HTMLCanvasElement, data: Visuals["scrambleCompare"], title = "扰码/编码/交织", window?: SequenceWindow) {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
-  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 54, bottom: height - 34 };
+  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 60, bottom: height - 30 };
   const input = data?.inputBits || [];
   const output = data?.outputBits || [];
-  const count = Math.min(input.length, output.length, 72);
-  const boxGap = 22;
-  const moduleWidth = Math.min(190, Math.max(150, (area.right - area.left) * 0.18));
-  const streamWidth = (area.right - area.left - moduleWidth - boxGap * 2) / 2;
-  const streamHeight = Math.min(74, Math.max(48, (area.bottom - area.top) * 0.46));
-  const streamTop = area.top + 18;
-  const inputLeft = area.left;
-  const moduleLeft = inputLeft + streamWidth + boxGap;
-  const outputLeft = moduleLeft + moduleWidth + boxGap;
+  const count = Math.min(input.length, output.length);
+  const win = clampWindow(count, window);
+  const gap = 34;
+  const fullHeight = Math.max(82, Math.min(116, (area.bottom - area.top - gap) * 0.46));
+  const fullArea = { ...area, bottom: area.top + fullHeight };
+  const zoomArea = { ...area, top: fullArea.bottom + gap };
 
-  drawBitRibbon(ctx, input.slice(0, count), inputLeft, streamTop, streamWidth, streamHeight, "输入比特");
-  drawModuleBox(ctx, moduleLeft, streamTop, moduleWidth, streamHeight, data?.enabled || false, data?.changedCount || 0);
-  drawBitRibbon(ctx, output.slice(0, count), outputLeft, streamTop, streamWidth, streamHeight, "输出比特");
+  drawScrambleWindow(ctx, input.slice(0, count), output.slice(0, count), fullArea, "完整序列", { selection: win, dense: true });
+  drawScrambleWindow(ctx, input.slice(win.start, win.end), output.slice(win.start, win.end), zoomArea, `短窗口 ${win.start + 1}-${win.end}`, { dense: false });
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(data?.enabled ? `模块开启: 共 ${data?.changedCount || 0} 位发生变化/重排` : "模块关闭: 原样透明传递", area.left, area.bottom + 4);
+}
 
-  drawArrow(ctx, inputLeft + streamWidth + 4, streamTop + streamHeight / 2, moduleLeft - 8, streamTop + streamHeight / 2, data?.enabled ? COLORS.green : COLORS.muted);
-  drawArrow(ctx, moduleLeft + moduleWidth + 4, streamTop + streamHeight / 2, outputLeft - 8, streamTop + streamHeight / 2, data?.enabled ? COLORS.green : COLORS.muted);
+function drawScrambleWindow(
+  ctx: Ctx,
+  input: BitPoint[],
+  output: BitPoint[],
+  area: Area,
+  label: string,
+  options: { selection?: { start: number; end: number }; dense?: boolean } = {},
+) {
+  const count = Math.min(input.length, output.length);
+  const labelY = area.top - 10;
+  const ribbonGap = Math.max(6, Math.min(10, (area.bottom - area.top) * 0.08));
+  const compareH = options.dense ? 9 : 12;
+  const ribbonH = Math.max(20, (area.bottom - area.top - ribbonGap * 2 - compareH) / 2);
+  const inputArea = { ...area, bottom: area.top + ribbonH };
+  const outputArea = { ...area, top: inputArea.bottom + ribbonGap, bottom: inputArea.bottom + ribbonGap + ribbonH };
+  const compareTop = outputArea.bottom + ribbonGap;
 
-  const compareTop = streamTop + streamHeight + 32;
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(label, area.left, labelY);
+  drawBitRibbon(ctx, input, inputArea.left, inputArea.top, inputArea.right - inputArea.left, inputArea.bottom - inputArea.top, "输入", options);
+  drawBitRibbon(ctx, output, outputArea.left, outputArea.top, outputArea.right - outputArea.left, outputArea.bottom - outputArea.top, "输出", options);
+
   const cellWidth = (area.right - area.left) / Math.max(1, count);
   for (let i = 0; i < count; i += 1) {
     const changed = output[i]?.error;
-    const x = area.left + i * cellWidth + Math.max(1, cellWidth * 0.15);
+    const x = area.left + i * cellWidth + Math.max(0.3, cellWidth * 0.12);
     ctx.fillStyle = changed ? COLORS.red : "#dbe5ee";
-    ctx.fillRect(x, compareTop, Math.max(1.5, cellWidth * 0.7), 12);
+    ctx.fillRect(x, compareTop, Math.max(0.35, cellWidth * 0.76), compareH);
   }
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(data?.enabled ? "红色表示变化/重排位置" : "灰条表示透明传递, 未改变", area.left, compareTop + 30);
+  if (options.selection && count > 0) {
+    const x = area.left + (options.selection.start / count) * (area.right - area.left);
+    const w = Math.max(3, ((options.selection.end - options.selection.start) / count) * (area.right - area.left));
+    ctx.fillStyle = "rgba(37, 99, 235, 0.1)";
+    ctx.fillRect(x, area.top, w, compareTop + compareH - area.top);
+    ctx.strokeStyle = COLORS.data;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(x, area.top, w, compareTop + compareH - area.top);
+  }
 }
 
 function drawBitRibbon(
   ctx: Ctx,
-  bits: Array<{ x: number; y: number; error?: boolean }>,
+  bits: BitPoint[],
   x: number,
   y: number,
   width: number,
   height: number,
   label: string,
+  options: { dense?: boolean } = {},
 ) {
   ctx.fillStyle = "#f8fafc";
   ctx.fillRect(x, y, width, height);
@@ -191,11 +255,11 @@ function drawBitRibbon(
   ctx.strokeRect(x, y, width, height);
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(label, x, y - 8);
+  ctx.fillText(label, x + 8, y + 14);
 
   const count = Math.max(1, bits.length);
   const cellWidth = width / count;
-  const markerWidth = Math.max(1.5, Math.min(7, cellWidth * 0.68));
+  const markerWidth = options.dense ? Math.max(0.35, cellWidth - 0.3) : Math.max(1.5, Math.min(7, cellWidth * 0.68));
   for (let i = 0; i < bits.length; i += 1) {
     const bit = bits[i];
     const markerX = x + i * cellWidth + (cellWidth - markerWidth) / 2;
@@ -319,33 +383,38 @@ export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCel
   legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
 }
 
-export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: ComplexPoint[], cells: ResourceCell[], title = "串并转换") {
+export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: ComplexPoint[], cells: ResourceCell[], title = "串并转换", metrics?: Partial<Metrics>, window?: SequenceWindow) {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
   const area = plotArea(width, height);
   const symbolCount = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
   const dataPerSymbol = Math.max(1, Math.round((cells || []).filter((c) => c.kind === "data").length / symbolCount));
-  const shownRows = Math.min(symbolCount, 6);
-  const shownCols = Math.min(dataPerSymbol, 18);
+  const bitsPerQamSymbol = Math.max(1, Math.round((metrics?.bitCount || 0) / Math.max(1, symbols.length)));
+  const win = clampWindow(symbols.length, window);
+  const shownRows = symbolCount;
+  const shownCols = dataPerSymbol;
   const streamY = area.top + 34;
-  const streamH = 28;
-  const streamCount = Math.min(symbols.length, 48);
+  const streamH = 24;
+  const streamCount = symbols.length;
   const streamCellW = (area.right - area.left) / Math.max(1, streamCount);
+  const zoomH = 34;
+  const zoomTop = area.bottom - zoomH;
 
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(`串行 QAM 符号流: 显示前 ${streamCount}/${symbols.length}`, area.left, area.top + 12);
+  ctx.fillText(`串行 QAM 符号流: ${streamCount} 个`, area.left, area.top + 12);
   ctx.font = "11px system-ui, sans-serif";
-  ctx.fillText("颜色按 QAM 复符号稳定分配, 仅用于区分符号", Math.max(area.left + 250, area.right - 330), area.top + 12);
+  ctx.fillText(`固定资源帧: QAM 符号数固定, 每符号 ${bitsPerQamSymbol} bit, 总 bit=${metrics?.bitCount ?? streamCount * bitsPerQamSymbol}`, Math.max(area.left + 250, area.right - 430), area.top + 12);
   for (let i = 0; i < streamCount; i += 1) {
     const point = symbols[i];
     ctx.fillStyle = colorForComplex(point);
-    ctx.fillRect(area.left + i * streamCellW + 1, streamY, Math.max(2, streamCellW - 2), streamH);
+    ctx.fillRect(area.left + i * streamCellW + 0.5, streamY, Math.max(0.35, streamCellW - 0.8), streamH);
   }
+  drawSequenceSelection(ctx, area.left, streamY, area.right - area.left, streamH, streamCount, win);
 
   ctx.strokeStyle = COLORS.grid;
   ctx.lineWidth = 1.4;
-  const arrowY = streamY + streamH + 32;
+  const arrowY = streamY + streamH + 28;
   ctx.beginPath();
   ctx.moveTo(area.left + 60, arrowY);
   ctx.lineTo(area.right - 60, arrowY);
@@ -358,11 +427,11 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   ctx.fillText("按每个 OFDM 符号的数据子载波数切块", area.left + 76, arrowY - 10);
 
   const gridTop = arrowY + 30;
-  const gridH = area.bottom - gridTop - 10;
+  const gridH = Math.max(28, zoomTop - gridTop - 34);
   const rowH = gridH / shownRows;
   const colW = (area.right - area.left - 78) / shownCols;
   ctx.fillStyle = COLORS.muted;
-  ctx.fillText(`并行块: ${symbolCount} 个 OFDM 符号, 每块 ${dataPerSymbol} 个数据 QAM 符号; 图中每行显示前 ${shownCols} 个`, area.left, gridTop - 10);
+  ctx.fillText(`并行块: ${symbolCount} 个 OFDM 符号, 每块 ${dataPerSymbol} 个数据 QAM 符号`, area.left, gridTop - 10);
 
   for (let row = 0; row < shownRows; row += 1) {
     ctx.fillStyle = COLORS.muted;
@@ -373,14 +442,34 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
       const x = area.left + 78 + col * colW;
       const y = gridTop + row * rowH + 4;
       ctx.fillStyle = point ? colorForComplex(point) : "#eef2f7";
-      ctx.fillRect(x, y, Math.max(3, colW - 3), Math.max(12, rowH - 8));
-    }
-    if (shownCols < dataPerSymbol) {
-      ctx.fillStyle = COLORS.muted;
-      ctx.font = "700 12px system-ui, sans-serif";
-      ctx.fillText("...", area.right - 24, gridTop + row * rowH + rowH * 0.62);
+      ctx.fillRect(x, y, Math.max(0.35, colW - 0.8), Math.max(3, rowH - 6));
     }
   }
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(`短窗口 QAM 符号 ${win.start + 1}-${win.end}`, area.left, zoomTop - 10);
+  const zoomSymbols = symbols.slice(win.start, win.end);
+  const zoomCellW = (area.right - area.left) / Math.max(1, zoomSymbols.length);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(area.left, zoomTop, area.right - area.left, zoomH);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(area.left, zoomTop, area.right - area.left, zoomH);
+  for (let i = 0; i < zoomSymbols.length; i += 1) {
+    ctx.fillStyle = colorForComplex(zoomSymbols[i]);
+    ctx.fillRect(area.left + i * zoomCellW + 0.5, zoomTop + 5, Math.max(1.5, zoomCellW - 1), zoomH - 10);
+  }
+}
+
+function drawSequenceSelection(ctx: Ctx, x: number, y: number, width: number, height: number, total: number, window: { start: number; end: number }) {
+  if (total <= 0) return;
+  const sx = x + (window.start / total) * width;
+  const sw = Math.max(3, ((window.end - window.start) / total) * width);
+  ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
+  ctx.fillRect(sx, y, sw, height);
+  ctx.strokeStyle = COLORS.data;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx, y, sw, height);
 }
 
 export function renderResourceGridStage(canvas: HTMLCanvasElement, cells: ResourceCell[], stage: "allocation" | "pilots", title = "资源栅格") {

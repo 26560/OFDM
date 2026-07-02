@@ -12,6 +12,9 @@ from backend.simulation.steps import PIPELINE_STEPS
 from backend.utils.serialization import complex_points, complex_wave, db_series, real_series
 
 
+SOURCE_BIT_POOL = 240 * 24 * 6
+
+
 @dataclass
 class CarrierPlan:
     active_bins: np.ndarray
@@ -150,15 +153,14 @@ def _snapshot(step_id: str, input_label: str, output_label: str, focus: str, ext
     }
 
 
-def _bit_points(bits: np.ndarray, reference: np.ndarray | None = None, limit: int = 160) -> List[dict]:
-    shown = bits[:limit]
+def _bit_points(bits: np.ndarray, reference: np.ndarray | None = None) -> List[dict]:
     return [
         {
             "x": int(i),
             "y": int(v),
             "error": bool(reference is not None and i < len(reference) and int(v) != int(reference[i])),
         }
-        for i, v in enumerate(shown)
+        for i, v in enumerate(bits)
     ]
 
 
@@ -170,7 +172,8 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     data_slots = len(plan.data_bins) * params["symbol_count"]
     bit_count = data_slots * m
 
-    tx_bits = rng.integers(0, 2, bit_count, dtype=np.int8)
+    source_bits = rng.integers(0, 2, max(SOURCE_BIT_POOL, bit_count), dtype=np.int8)
+    tx_bits = source_bits[:bit_count]
     scrambled, scramble_pattern = _scramble(tx_bits, params["coding_interleaving_enabled"])
     interleaved, _ = _interleave(scrambled, params["coding_interleaving_enabled"])
     mapped = modulate(interleaved, params["modulation"])
@@ -228,8 +231,9 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     est_db = 20 * np.log10(np.maximum(np.abs(np.fft.fftshift(h_est[:, 0])), 1e-9))
 
     visuals = {
+        "sourceBits": _bit_points(source_bits),
         "bits": _bit_points(tx_bits),
-        "rxBits": [{"x": int(i), "y": int(v), "error": bool(tx_bits[i] != rx_bits[i])} for i, v in enumerate(rx_bits[:160])],
+        "rxBits": [{"x": int(i), "y": int(v), "error": bool(tx_bits[i] != rx_bits[i])} for i, v in enumerate(rx_bits)],
         "scrambleCompare": {
             "enabled": bool(params["coding_interleaving_enabled"]),
             "inputBits": _bit_points(tx_bits),
@@ -237,9 +241,9 @@ def run_ofdm(params: Dict | None = None) -> Dict:
             "changedCount": int(np.sum(tx_bits[: len(interleaved)] != interleaved[: len(tx_bits)])),
         },
         "idealConstellation": ideal_constellation_points(params["modulation"]),
-        "mappedConstellation": complex_points(mapped, 520),
-        "preEqualizationConstellation": complex_points(fft_out[plan.data_bins, :].T.reshape(-1), 520),
-        "postEqualizationConstellation": complex_points(rx_symbols, 520),
+        "mappedConstellation": complex_points(mapped),
+        "preEqualizationConstellation": complex_points(fft_out[plan.data_bins, :].T.reshape(-1)),
+        "postEqualizationConstellation": complex_points(rx_symbols),
         "resourceGrid": _resource_cells(plan, params["symbol_count"], params["fft_size"]),
         "ifftFrequency": complex_points(tx_grid[:, 0], params["fft_size"]),
         "ifftTime": complex_wave(time_symbols[:, 0], params["fft_size"]),
@@ -248,8 +252,8 @@ def run_ofdm(params: Dict | None = None) -> Dict:
             "with": complex_wave(with_cp[:, 0], params["fft_size"] + cp),
             "cpLength": cp,
         },
-        "txWaveform": complex_wave(tx_waveform, 800),
-        "rxWaveform": complex_wave(rx_waveform, 800),
+        "txWaveform": complex_wave(tx_waveform),
+        "rxWaveform": complex_wave(rx_waveform),
         "txSpectrum": db_series(tx_spectrum),
         "rxSpectrum": db_series(rx_spectrum),
         "channelImpulse": complex_wave(h, 64),
@@ -260,7 +264,7 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     }
 
     snapshots = [
-        _snapshot("source", "用户数据/随机 payload", f"{len(tx_bits)} 个原始比特", "bits"),
+        _snapshot("source", "固定用户 payload", f"本帧取前 {len(tx_bits)} bit 进入 OFDM", "bits"),
         _snapshot("scramble", "原始比特", "扰码/交织后的比特流", "bits", {"enabled": params["coding_interleaving_enabled"]}),
         _snapshot("qam", f"{m} bit 一组", f"{len(mapped)} 个 {params['modulation']} 复符号", "constellation"),
         _snapshot("serial_parallel", "串行 QAM 符号", f"{params['symbol_count']} 个 OFDM 符号块", "resource"),
@@ -289,6 +293,7 @@ def run_ofdm(params: Dict | None = None) -> Dict:
             "ber": ber,
             "errors": errors,
             "bitCount": int(len(tx_bits)),
+            "sourceBitCount": int(len(source_bits)),
             "evm": evm,
             "snrDb": params["snr_db"],
             "dataSubcarriers": int(len(plan.data_bins)),
