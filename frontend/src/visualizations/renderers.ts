@@ -11,6 +11,7 @@ const COLORS = {
   green: "#2a9d65",
   red: "#d94d45",
   purple: "#7952b3",
+  reserved: "#9dd7b6",
 };
 
 type Ctx = CanvasRenderingContext2D;
@@ -139,6 +140,105 @@ export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], tit
   legend(ctx, bitLeft, area.bottom - 12, [["bit=1", COLORS.data], ["bit=0", "#94a3b8"], ["错误", COLORS.red]]);
 }
 
+export function renderScrambleCompare(canvas: HTMLCanvasElement, data: Visuals["scrambleCompare"], title = "扰码/编码/交织") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 54, bottom: height - 34 };
+  const input = data?.inputBits || [];
+  const output = data?.outputBits || [];
+  const count = Math.min(input.length, output.length, 72);
+  const boxGap = 22;
+  const moduleWidth = Math.min(190, Math.max(150, (area.right - area.left) * 0.18));
+  const streamWidth = (area.right - area.left - moduleWidth - boxGap * 2) / 2;
+  const streamHeight = Math.min(74, Math.max(48, (area.bottom - area.top) * 0.46));
+  const streamTop = area.top + 18;
+  const inputLeft = area.left;
+  const moduleLeft = inputLeft + streamWidth + boxGap;
+  const outputLeft = moduleLeft + moduleWidth + boxGap;
+
+  drawBitRibbon(ctx, input.slice(0, count), inputLeft, streamTop, streamWidth, streamHeight, "输入比特");
+  drawModuleBox(ctx, moduleLeft, streamTop, moduleWidth, streamHeight, data?.enabled || false, data?.changedCount || 0);
+  drawBitRibbon(ctx, output.slice(0, count), outputLeft, streamTop, streamWidth, streamHeight, "输出比特");
+
+  drawArrow(ctx, inputLeft + streamWidth + 4, streamTop + streamHeight / 2, moduleLeft - 8, streamTop + streamHeight / 2, data?.enabled ? COLORS.green : COLORS.muted);
+  drawArrow(ctx, moduleLeft + moduleWidth + 4, streamTop + streamHeight / 2, outputLeft - 8, streamTop + streamHeight / 2, data?.enabled ? COLORS.green : COLORS.muted);
+
+  const compareTop = streamTop + streamHeight + 32;
+  const cellWidth = (area.right - area.left) / Math.max(1, count);
+  for (let i = 0; i < count; i += 1) {
+    const changed = output[i]?.error;
+    const x = area.left + i * cellWidth + Math.max(1, cellWidth * 0.15);
+    ctx.fillStyle = changed ? COLORS.red : "#dbe5ee";
+    ctx.fillRect(x, compareTop, Math.max(1.5, cellWidth * 0.7), 12);
+  }
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(data?.enabled ? "红色表示变化/重排位置" : "灰条表示透明传递, 未改变", area.left, compareTop + 30);
+}
+
+function drawBitRibbon(
+  ctx: Ctx,
+  bits: Array<{ x: number; y: number; error?: boolean }>,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  label: string,
+) {
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(x, y, width, height);
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(label, x, y - 8);
+
+  const count = Math.max(1, bits.length);
+  const cellWidth = width / count;
+  const markerWidth = Math.max(1.5, Math.min(7, cellWidth * 0.68));
+  for (let i = 0; i < bits.length; i += 1) {
+    const bit = bits[i];
+    const markerX = x + i * cellWidth + (cellWidth - markerWidth) / 2;
+    const markerY = bit.y ? y + 8 : y + height / 2 + 4;
+    const markerH = Math.max(8, height / 2 - 14);
+    ctx.fillStyle = bit.error ? COLORS.red : bit.y ? COLORS.data : "#94a3b8";
+    ctx.fillRect(markerX, markerY, markerWidth, markerH);
+  }
+}
+
+function drawModuleBox(ctx: Ctx, x: number, y: number, width: number, height: number, enabled: boolean, changedCount: number) {
+  ctx.fillStyle = enabled ? "rgba(42, 157, 101, 0.12)" : "#f8fafc";
+  ctx.strokeStyle = enabled ? COLORS.green : COLORS.grid;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
+  ctx.fillStyle = enabled ? COLORS.green : COLORS.muted;
+  ctx.font = "800 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(enabled ? "扰码 / 交织" : "模块关闭", x + width / 2, y + height / 2 - 8);
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.fillText(enabled ? `${changedCount} 位发生变化/重排` : "透明传递", x + width / 2, y + height / 2 + 14);
+  ctx.textAlign = "left";
+}
+
+function drawArrow(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, color: string) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash(color === COLORS.muted ? [6, 5] : []);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 8, y2 - 5);
+  ctx.lineTo(x2 - 8, y2 + 5);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function renderWave(canvas: HTMLCanvasElement, data: WavePoint[], title = "时域波形") {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
@@ -219,6 +319,97 @@ export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCel
   legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
 }
 
+export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: ComplexPoint[], cells: ResourceCell[], title = "串并转换") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  const symbolCount = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
+  const dataPerSymbol = Math.max(1, Math.round((cells || []).filter((c) => c.kind === "data").length / symbolCount));
+  const shownRows = Math.min(symbolCount, 6);
+  const shownCols = Math.min(dataPerSymbol, 18);
+  const streamY = area.top + 34;
+  const streamH = 28;
+  const streamCount = Math.min(symbols.length, 48);
+  const streamCellW = (area.right - area.left) / Math.max(1, streamCount);
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText("串行 QAM 符号流", area.left, area.top + 12);
+  for (let i = 0; i < streamCount; i += 1) {
+    const point = symbols[i];
+    ctx.fillStyle = colorForComplex(point);
+    ctx.fillRect(area.left + i * streamCellW + 1, streamY, Math.max(2, streamCellW - 2), streamH);
+  }
+
+  ctx.strokeStyle = COLORS.grid;
+  ctx.lineWidth = 1.4;
+  const arrowY = streamY + streamH + 32;
+  ctx.beginPath();
+  ctx.moveTo(area.left + 60, arrowY);
+  ctx.lineTo(area.right - 60, arrowY);
+  ctx.lineTo(area.right - 72, arrowY - 7);
+  ctx.moveTo(area.right - 60, arrowY);
+  ctx.lineTo(area.right - 72, arrowY + 7);
+  ctx.stroke();
+  ctx.fillStyle = COLORS.muted;
+  ctx.fillText("按每个 OFDM 符号的数据子载波数切块", area.left + 76, arrowY - 10);
+
+  const gridTop = arrowY + 30;
+  const gridH = area.bottom - gridTop - 10;
+  const rowH = gridH / shownRows;
+  const colW = (area.right - area.left - 78) / shownCols;
+  ctx.fillStyle = COLORS.muted;
+  ctx.fillText(`并行块: ${symbolCount} 个 OFDM 符号, 每块约 ${dataPerSymbol} 个数据符号`, area.left, gridTop - 10);
+
+  for (let row = 0; row < shownRows; row += 1) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.fillText(`符号 ${row + 1}`, area.left, gridTop + row * rowH + rowH * 0.62);
+    for (let col = 0; col < shownCols; col += 1) {
+      const idx = row * dataPerSymbol + col;
+      const point = symbols[idx];
+      const x = area.left + 78 + col * colW;
+      const y = gridTop + row * rowH + 4;
+      ctx.fillStyle = point ? colorForComplex(point) : "#eef2f7";
+      ctx.fillRect(x, y, Math.max(3, colW - 3), Math.max(12, rowH - 8));
+    }
+  }
+}
+
+export function renderResourceGridStage(canvas: HTMLCanvasElement, cells: ResourceCell[], stage: "allocation" | "pilots", title = "资源栅格") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  const symbols = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
+  const subs = [...new Set((cells || []).map((c) => c.subcarrier))].sort((a, b) => a - b);
+  const minSub = subs[0] ?? -32;
+  const maxSub = subs[subs.length - 1] ?? 31;
+  const rows = maxSub - minSub + 1;
+  const cellWidth = (area.right - area.left) / symbols;
+  const cellHeight = (area.bottom - area.top) / rows;
+  const color = {
+    data: COLORS.data,
+    pilot: stage === "pilots" ? COLORS.pilot : COLORS.reserved,
+    guard: COLORS.guard,
+    dc: COLORS.red,
+    active: COLORS.green,
+  };
+
+  for (const cell of cells || []) {
+    const x = area.left + cell.symbol * cellWidth;
+    const y = area.bottom - (cell.subcarrier - minSub + 1) * cellHeight;
+    ctx.fillStyle = color[cell.kind] || "#eef2f5";
+    ctx.fillRect(x, y, Math.max(1, cellWidth - 1), Math.max(1, cellHeight - 1));
+  }
+
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+  if (stage === "pilots") {
+    legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["新插入导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+  } else {
+    legend(ctx, area.left + 8, area.top - 4, [["数据子载波", COLORS.data], ["导频预留", COLORS.reserved], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+  }
+}
+
 export function renderChannel(canvas: HTMLCanvasElement, data: Visuals["channelFrequency"], impulse: WavePoint[], title = "信道响应") {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
@@ -265,6 +456,59 @@ export function renderCpCompare(canvas: HTMLCanvasElement, data: Visuals["cpComp
   drawLine(ctx, (data?.with || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.pilot, 1.5);
   drawLine(ctx, (data?.without || []).map((p) => ({ x: p.x + (data?.cpLength || 0), y: p.real })), area, COLORS.data, 1.2);
   legend(ctx, area.left + 10, area.top + 12, [["加 CP", COLORS.pilot], ["原符号", COLORS.data]]);
+}
+
+export function renderRemoveCp(canvas: HTMLCanvasElement, data: Visuals["cpCompare"], title = "去 CP") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  const cpLength = data?.cpLength || 0;
+  const withCp = data?.with || [];
+  if (!withCp.length) return;
+  const values = withCp.map((p) => p.real);
+  const [ymin, ymax] = range(values);
+  const sx = (x: number) => area.left + (x / Math.max(1, withCp.length - 1)) * (area.right - area.left);
+  const sy = (y: number) => area.bottom - ((y - ymin) / (ymax - ymin)) * (area.bottom - area.top);
+  const cpRight = sx(Math.max(0, cpLength));
+
+  ctx.fillStyle = "rgba(242, 169, 0, 0.18)";
+  ctx.fillRect(area.left, area.top, Math.max(0, cpRight - area.left), area.bottom - area.top);
+  ctx.fillStyle = "rgba(47, 128, 237, 0.08)";
+  ctx.fillRect(cpRight, area.top, area.right - cpRight, area.bottom - area.top);
+  drawAxes(ctx, area);
+
+  ctx.strokeStyle = COLORS.data;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  withCp.forEach((p, i) => {
+    const x = sx(i);
+    const y = sy(p.real);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  ctx.strokeStyle = COLORS.pilot;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(cpRight, area.top);
+  ctx.lineTo(cpRight, area.bottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = COLORS.pilot;
+  ctx.font = "700 12px system-ui, sans-serif";
+  ctx.fillText(`丢弃 CP: ${cpLength} 点`, area.left + 10, area.top + 18);
+  ctx.fillStyle = COLORS.data;
+  ctx.fillText("保留 N 点 FFT 窗", cpRight + 10, area.top + 18);
+  legend(ctx, area.left + 10, area.bottom - 10, [["被去掉的 CP", COLORS.pilot], ["送入 FFT 的符号", COLORS.data]]);
+}
+
+function colorForComplex(point?: ComplexPoint) {
+  if (!point) return "#eef2f7";
+  const angle = Math.atan2(point.y, point.x);
+  const hue = Math.round(((angle + Math.PI) / (2 * Math.PI)) * 220 + 190) % 360;
+  return `hsl(${hue} 78% 56%)`;
 }
 
 function formatMetric(value = 0) {

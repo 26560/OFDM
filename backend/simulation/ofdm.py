@@ -150,6 +150,18 @@ def _snapshot(step_id: str, input_label: str, output_label: str, focus: str, ext
     }
 
 
+def _bit_points(bits: np.ndarray, reference: np.ndarray | None = None, limit: int = 160) -> List[dict]:
+    shown = bits[:limit]
+    return [
+        {
+            "x": int(i),
+            "y": int(v),
+            "error": bool(reference is not None and i < len(reference) and int(v) != int(reference[i])),
+        }
+        for i, v in enumerate(shown)
+    ]
+
+
 def run_ofdm(params: Dict | None = None) -> Dict:
     params = normalized_params(params or {})
     rng = np.random.default_rng(int(params.get("seed", 7)))
@@ -216,8 +228,14 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     est_db = 20 * np.log10(np.maximum(np.abs(np.fft.fftshift(h_est[:, 0])), 1e-9))
 
     visuals = {
-        "bits": [{"x": int(i), "y": int(v)} for i, v in enumerate(tx_bits[:160])],
+        "bits": _bit_points(tx_bits),
         "rxBits": [{"x": int(i), "y": int(v), "error": bool(tx_bits[i] != rx_bits[i])} for i, v in enumerate(rx_bits[:160])],
+        "scrambleCompare": {
+            "enabled": bool(params["coding_interleaving_enabled"]),
+            "inputBits": _bit_points(tx_bits),
+            "outputBits": _bit_points(interleaved, tx_bits),
+            "changedCount": int(np.sum(tx_bits[: len(interleaved)] != interleaved[: len(tx_bits)])),
+        },
         "idealConstellation": ideal_constellation_points(params["modulation"]),
         "mappedConstellation": complex_points(mapped, 520),
         "preEqualizationConstellation": complex_points(fft_out[plan.data_bins, :].T.reshape(-1), 520),
@@ -288,4 +306,3 @@ def run_snr_sweep(params: Dict | None = None, points: List[float] | None = None)
         result = run_ofdm({**base, "snr_db": snr, "seed": int(base.get("seed", 7)) + int(snr * 10)})
         curve.append({"snr": float(snr), "ber": result["metrics"]["ber"], "evm": result["metrics"]["evm"]})
     return curve
-

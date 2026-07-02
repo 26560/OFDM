@@ -9,7 +9,11 @@ import {
   renderChannel,
   renderConstellation,
   renderCpCompare,
+  renderRemoveCp,
   renderResourceGrid,
+  renderResourceGridStage,
+  renderScrambleCompare,
+  renderSerialParallel,
   renderSpectrum,
   renderWave,
 } from "../visualizations/renderers";
@@ -28,16 +32,7 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
 
   const drawMain = useCallback((canvas: HTMLCanvasElement) => {
     if (!visuals || !step) return;
-    const focus = step.focus;
-    if (focus === "bits") renderBits(canvas, step.id === "recover" ? visuals.rxBits : visuals.bits, step.title);
-    else if (focus === "resource") renderResourceGrid(canvas, visuals.resourceGrid, step.title);
-    else if (focus === "constellation") renderConstellation(canvas, step.id === "qam" ? visuals.mappedConstellation : visuals.postEqualizationConstellation, visuals.idealConstellation, step.title);
-    else if (focus === "cp") renderCpCompare(canvas, visuals.cpCompare, step.title);
-    else if (focus === "channel") renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, step.title);
-    else if (focus === "frequency") renderSpectrum(canvas, visuals.rxSpectrum, step.title);
-    else if (focus === "equalized") renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, step.title);
-    else if (focus === "metrics") renderBER(canvas, visuals.berCurve, metrics || {}, step.title);
-    else renderWave(canvas, step.id === "channel" ? visuals.rxWaveform : visuals.txWaveform, step.title);
+    drawStepMain(canvas, step.id, step.focus, step.title, visuals, metrics);
   }, [metrics, step, visuals]);
 
   const relatedCharts = useMemo(() => {
@@ -105,6 +100,47 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
   );
 }
 
+function drawStepMain(
+  canvas: HTMLCanvasElement,
+  stepId: string,
+  focus: string | undefined,
+  title: string,
+  visuals: Visuals,
+  metrics?: Partial<Metrics>,
+) {
+  if (stepId === "serial_parallel") {
+    renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title);
+  } else if (stepId === "scramble") {
+    renderScrambleCompare(canvas, visuals.scrambleCompare, title);
+  } else if (stepId === "resource_grid") {
+    renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", title);
+  } else if (stepId === "pilots") {
+    renderResourceGridStage(canvas, visuals.resourceGrid, "pilots", title);
+  } else if (stepId === "remove_cp") {
+    renderRemoveCp(canvas, visuals.cpCompare, title);
+  } else if (stepId === "sync") {
+    renderWave(canvas, visuals.rxWaveform, title);
+  } else if (focus === "bits") {
+    renderBits(canvas, stepId === "recover" ? visuals.rxBits : visuals.bits, title);
+  } else if (focus === "resource") {
+    renderResourceGrid(canvas, visuals.resourceGrid, title);
+  } else if (focus === "constellation") {
+    renderConstellation(canvas, stepId === "qam" ? visuals.mappedConstellation : visuals.postEqualizationConstellation, visuals.idealConstellation, title);
+  } else if (focus === "cp") {
+    renderCpCompare(canvas, visuals.cpCompare, title);
+  } else if (focus === "channel") {
+    renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, title);
+  } else if (focus === "frequency") {
+    renderSpectrum(canvas, visuals.rxSpectrum, title);
+  } else if (focus === "equalized") {
+    renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, title);
+  } else if (focus === "metrics") {
+    renderBER(canvas, visuals.berCurve, metrics || {}, title);
+  } else {
+    renderWave(canvas, stepId === "channel" ? visuals.rxWaveform : visuals.txWaveform, title);
+  }
+}
+
 function buildEngineeringCharts(visuals: Visuals, metrics?: Partial<Metrics>): ChartSpec[] {
   return [
     {
@@ -142,6 +178,20 @@ function buildEngineeringCharts(visuals: Visuals, metrics?: Partial<Metrics>): C
 
 function buildContextCharts(stepId: string, focus: string | undefined, visuals: Visuals, metrics?: Partial<Metrics>): ChartSpec[] {
   if (focus === "bits" || stepId === "source" || stepId === "recover" || stepId === "scramble") {
+    if (stepId === "scramble") {
+      return [
+        {
+          id: "ber",
+          title: "BER / EVM",
+          draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM"),
+        },
+        {
+          id: "source-bits",
+          title: "输入比特参考",
+          draw: (canvas) => renderBits(canvas, visuals.scrambleCompare.inputBits, "输入比特参考"),
+        },
+      ];
+    }
     return [
       {
         id: "tx-bits",
@@ -182,11 +232,30 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
   }
 
   if (focus === "resource" || ["serial_parallel", "resource_grid", "pilots"].includes(stepId)) {
+    if (stepId === "serial_parallel") {
+      return [
+        {
+          id: "serial-parallel",
+          title: "串并分块",
+          draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块"),
+        },
+        {
+          id: "mapped-constellation",
+          title: "映射后的 QAM 符号",
+          draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后的 QAM 符号"),
+        },
+        {
+          id: "allocation-preview",
+          title: "下一步资源位置",
+          draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "下一步资源位置"),
+        },
+      ];
+    }
     return [
       {
         id: "resource-grid",
-        title: "资源栅格",
-        draw: (canvas) => renderResourceGrid(canvas, visuals.resourceGrid, "资源栅格"),
+        title: stepId === "pilots" ? "导频插入后" : "数据资源分配",
+        draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, stepId === "pilots" ? "pilots" : "allocation", stepId === "pilots" ? "导频插入后" : "数据资源分配"),
       },
       {
         id: "ifft-frequency",
@@ -204,9 +273,9 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
   if (focus === "time" || focus === "cp" || focus === "waveform" || ["ifft", "cp", "tx_waveform", "remove_cp", "sync"].includes(stepId)) {
     return [
       {
-        id: "ifft-time",
-        title: "IFFT 后时域波形",
-        draw: (canvas) => renderWave(canvas, visuals.ifftTime, "IFFT 后时域波形"),
+        id: stepId === "remove_cp" ? "remove-cp" : "ifft-time",
+        title: stepId === "remove_cp" ? "去 CP 窗口" : "IFFT 后时域波形",
+        draw: (canvas) => stepId === "remove_cp" ? renderRemoveCp(canvas, visuals.cpCompare, "去 CP 窗口") : renderWave(canvas, visuals.ifftTime, "IFFT 后时域波形"),
       },
       {
         id: "cp-compare",

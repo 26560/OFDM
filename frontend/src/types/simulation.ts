@@ -67,6 +67,12 @@ export interface ResourceCell {
 export interface Visuals {
   bits: Array<{ x: number; y: number; error?: boolean }>;
   rxBits: Array<{ x: number; y: number; error?: boolean }>;
+  scrambleCompare: {
+    enabled: boolean;
+    inputBits: Array<{ x: number; y: number; error?: boolean }>;
+    outputBits: Array<{ x: number; y: number; error?: boolean }>;
+    changedCount: number;
+  };
   idealConstellation: ComplexPoint[];
   mappedConstellation: ComplexPoint[];
   preEqualizationConstellation: ComplexPoint[];
@@ -116,4 +122,3 @@ export interface ExperimentPayload {
     visuals: Visuals;
   }>;
 }
-
