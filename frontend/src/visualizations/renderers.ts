@@ -334,7 +334,9 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
 
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText("串行 QAM 符号流", area.left, area.top + 12);
+  ctx.fillText(`串行 QAM 符号流: 显示前 ${streamCount}/${symbols.length}`, area.left, area.top + 12);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.fillText("颜色按 QAM 复符号稳定分配, 仅用于区分符号", Math.max(area.left + 250, area.right - 330), area.top + 12);
   for (let i = 0; i < streamCount; i += 1) {
     const point = symbols[i];
     ctx.fillStyle = colorForComplex(point);
@@ -352,6 +354,7 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   ctx.lineTo(area.right - 72, arrowY + 7);
   ctx.stroke();
   ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillText("按每个 OFDM 符号的数据子载波数切块", area.left + 76, arrowY - 10);
 
   const gridTop = arrowY + 30;
@@ -359,7 +362,7 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   const rowH = gridH / shownRows;
   const colW = (area.right - area.left - 78) / shownCols;
   ctx.fillStyle = COLORS.muted;
-  ctx.fillText(`并行块: ${symbolCount} 个 OFDM 符号, 每块约 ${dataPerSymbol} 个数据符号`, area.left, gridTop - 10);
+  ctx.fillText(`并行块: ${symbolCount} 个 OFDM 符号, 每块 ${dataPerSymbol} 个数据 QAM 符号; 图中每行显示前 ${shownCols} 个`, area.left, gridTop - 10);
 
   for (let row = 0; row < shownRows; row += 1) {
     ctx.fillStyle = COLORS.muted;
@@ -371,6 +374,11 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
       const y = gridTop + row * rowH + 4;
       ctx.fillStyle = point ? colorForComplex(point) : "#eef2f7";
       ctx.fillRect(x, y, Math.max(3, colW - 3), Math.max(12, rowH - 8));
+    }
+    if (shownCols < dataPerSymbol) {
+      ctx.fillStyle = COLORS.muted;
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.fillText("...", area.right - 24, gridTop + row * rowH + rowH * 0.62);
     }
   }
 }
@@ -434,18 +442,95 @@ export function renderChannel(canvas: HTMLCanvasElement, data: Visuals["channelF
 export function renderBER(canvas: HTMLCanvasElement, curve: Visuals["berCurve"], metrics: Partial<Metrics>, title = "BER / EVM") {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
-  const area = plotArea(width, height);
-  drawAxes(ctx, area);
-  drawLine(ctx, (curve || []).map((p) => ({ x: p.snr, y: Math.log10(Math.max(p.ber, 1e-5)) })), area, COLORS.red, 1.8);
+  const compact = height < 240;
+  const area = compact
+    ? { left: 44, right: width - 22, top: 50, bottom: height - 32 }
+    : { ...plotArea(width, height), left: 54, right: width - 46 };
+  const points = curve || [];
+  const berPoints = points.map((p) => ({ x: p.snr, y: Math.log10(Math.max(p.ber, 1e-5)) }));
+  const evmPoints = points.map((p) => ({ x: p.snr, y: (p.evm || 0) * 100 }));
+
+  drawDualAxes(ctx, area);
+  drawScaledLine(ctx, berPoints, area, COLORS.red, 1.9);
+  drawScaledLine(ctx, evmPoints, area, COLORS.green, 1.9);
+  if (!compact) {
+    drawPointMarkers(ctx, berPoints, area, COLORS.red);
+    drawPointMarkers(ctx, evmPoints, area, COLORS.green);
+  }
+
+  if (!compact) {
+    ctx.fillStyle = COLORS.red;
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.fillText("log10(BER)", area.left - 38, area.top - 10);
+    ctx.fillStyle = COLORS.green;
+    ctx.textAlign = "right";
+    ctx.fillText("EVM %", area.right + 38, area.top - 10);
+    ctx.textAlign = "left";
+  }
+
   ctx.fillStyle = COLORS.ink;
-  ctx.font = "700 22px system-ui, sans-serif";
-  ctx.fillText(`BER ${formatMetric(metrics.ber)}`, area.left + 12, area.top + 52);
-  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.font = compact ? "700 15px system-ui, sans-serif" : "700 20px system-ui, sans-serif";
+  ctx.fillText(`BER ${formatMetric(metrics.ber)}`, area.left + 10, area.top + (compact ? 24 : 50));
+  ctx.font = compact ? "600 12px system-ui, sans-serif" : "600 15px system-ui, sans-serif";
   ctx.fillStyle = COLORS.green;
-  ctx.fillText(`EVM ${((metrics.evm || 0) * 100).toFixed(1)}%`, area.left + 12, area.top + 80);
+  ctx.fillText(`EVM ${((metrics.evm || 0) * 100).toFixed(1)}%`, area.left + 10, area.top + (compact ? 42 : 76));
+  legend(ctx, compact ? area.right - 142 : area.left + 12, compact ? area.top + 8 : area.top + 100, [["BER", COLORS.red], ["EVM", COLORS.green]]);
+  if (!compact) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText("红线为 log10(BER), 绿线为 EVM%, 两者越低越好", area.left + 12, area.bottom - 8);
+  }
+}
+
+function drawDualAxes(ctx: Ctx, area: Area) {
+  ctx.strokeStyle = COLORS.grid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(area.left, area.top);
+  ctx.lineTo(area.left, area.bottom);
+  ctx.lineTo(area.right, area.bottom);
+  ctx.lineTo(area.right, area.top);
+  ctx.stroke();
   ctx.fillStyle = COLORS.muted;
-  ctx.font = "12px system-ui, sans-serif";
-  ctx.fillText("曲线纵轴为 log10(BER)，越低越好", area.left + 12, area.bottom - 8);
+  ctx.font = "11px system-ui, sans-serif";
+  if (area.bottom - area.top > 140) {
+    ctx.fillText("SNR dB", area.right - 46, area.bottom + 18);
+  }
+}
+
+function drawScaledLine(ctx: Ctx, points: Series, area: Area, color: string, width = 1.7) {
+  if (points.length < 2) return;
+  const { sx, sy } = scaledMapper(points, area);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = sx(p.x);
+    const y = sy(p.y);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function drawPointMarkers(ctx: Ctx, points: Series, area: Area, color: string) {
+  if (!points.length) return;
+  const { sx, sy } = scaledMapper(points, area);
+  ctx.fillStyle = color;
+  points.forEach((p) => {
+    ctx.beginPath();
+    ctx.arc(sx(p.x), sy(p.y), 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function scaledMapper(points: Series, area: Area) {
+  const [xmin, xmax] = range(points.map((p) => p.x));
+  const [ymin, ymax] = range(points.map((p) => p.y));
+  return {
+    sx: (x: number) => area.left + ((x - xmin) / (xmax - xmin)) * (area.right - area.left),
+    sy: (y: number) => area.bottom - ((y - ymin) / (ymax - ymin)) * (area.bottom - area.top),
+  };
 }
 
 export function renderCpCompare(canvas: HTMLCanvasElement, data: Visuals["cpCompare"], title = "CP 前后对比") {

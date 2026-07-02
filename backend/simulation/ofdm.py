@@ -34,7 +34,7 @@ def normalized_params(params: Dict) -> Dict:
 def carrier_plan(fft_size: int, active_count: int, pilots_enabled: bool) -> CarrierPlan:
     dc = fft_size // 2
     half = active_count // 2
-    centered = np.arange(dc - half, dc + half + (active_count % 2))
+    centered = np.arange(dc - half, dc + half + 1 + (active_count % 2))
     active = centered[centered != dc][:active_count]
     pilot_stride = max(4, len(active) // 8)
     pilot = active[::pilot_stride] if pilots_enabled else np.array([], dtype=int)
