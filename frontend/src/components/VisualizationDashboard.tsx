@@ -260,160 +260,54 @@ function buildEngineeringCharts(visuals: Visuals, metrics?: Partial<Metrics>): C
 }
 
 function buildContextCharts(stepId: string, focus: string | undefined, visuals: Visuals, metrics?: Partial<Metrics>, sequenceWindow?: SequenceWindow): ChartSpec[] {
+  const charts: ChartSpec[] = [];
+
   if (focus === "bits" || stepId === "source" || stepId === "recover" || stepId === "scramble") {
-    if (stepId === "scramble") {
-      return [
-        {
-          id: "ber",
-          title: "BER / EVM",
-          draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM"),
-        },
-        {
-          id: "source-bits",
-          title: "输入比特参考",
-          draw: (canvas) => renderBits(canvas, visuals.scrambleCompare.inputBits, "输入比特参考", sequenceWindow),
-        },
-      ];
-    }
-    return [
-      {
-        id: "tx-bits",
-        title: "发送比特流",
-        draw: (canvas) => renderBits(canvas, visuals.bits, stepId === "source" ? "本帧发送比特" : "发送比特流", sequenceWindow),
-      },
-      {
-        id: "rx-bits",
-        title: "恢复比特与错误点",
-        draw: (canvas) => renderBits(canvas, visuals.rxBits, "恢复比特与错误点", sequenceWindow),
-      },
-      {
-        id: "ber",
-        title: "BER / EVM",
-        draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM"),
-      },
-    ];
+    if (stepId !== "source") charts.push({ id: "tx-bits", title: "发送比特流", draw: (canvas) => renderBits(canvas, visuals.bits, "发送比特流", sequenceWindow) });
+    if (stepId === "scramble") charts.push({ id: "source-bits", title: "输入比特参考", draw: (canvas) => renderBits(canvas, visuals.scrambleCompare?.inputBits || [], "输入比特参考", sequenceWindow) });
+    if (stepId !== "recover") charts.push({ id: "rx-bits", title: "恢复比特与错误点", draw: (canvas) => renderBits(canvas, visuals.rxBits, "恢复比特与错误点", sequenceWindow) });
+    charts.push({ id: "ber", title: "BER / EVM", draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM") });
   }
 
-  if (focus === "constellation" || focus === "equalized" || ["qam", "equalize", "demod"].includes(stepId)) {
-    return [
-      {
-        id: "ideal-constellation",
-        title: "理想星座",
-        draw: (canvas) => renderConstellation(canvas, [], visuals.idealConstellation, "理想星座"),
-      },
-      {
-        id: "pre-equalization",
-        title: "均衡前星座",
-        draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座"),
-      },
-      {
-        id: "post-equalization",
-        title: "均衡后星座",
-        draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座"),
-      },
-    ];
+  else if (focus === "constellation" || focus === "equalized" || ["qam", "equalize", "demod"].includes(stepId)) {
+    charts.push({ id: "ideal-constellation", title: "理想星座", draw: (canvas) => renderConstellation(canvas, [], visuals.idealConstellation, "理想星座") });
+    if (stepId !== "qam") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
+    if (stepId !== "equalize") charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });
+    charts.push({ id: "post-equalization", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
   }
 
-  if (focus === "resource" || ["serial_parallel", "resource_grid", "pilots"].includes(stepId)) {
-    if (stepId === "serial_parallel") {
-      return [
-        {
-          id: "serial-parallel",
-          title: "串并分块",
-          draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块", metrics, sequenceWindow),
-        },
-        {
-          id: "mapped-constellation",
-          title: "映射后的 QAM 符号",
-          draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后的 QAM 符号"),
-        },
-        {
-          id: "allocation-preview",
-          title: "下一步资源位置",
-          draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "下一步资源位置"),
-        },
-      ];
-    }
-    return [
-      {
-        id: "resource-grid",
-        title: stepId === "pilots" ? "导频插入后" : "数据资源分配",
-        draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, stepId === "pilots" ? "pilots" : "allocation", stepId === "pilots" ? "导频插入后" : "数据资源分配"),
-      },
-      {
-        id: "ifft-frequency",
-        title: "IFFT 前频域符号",
-        draw: (canvas) => renderConstellation(canvas, visuals.ifftFrequency, [], "IFFT 前频域符号"),
-      },
-      {
-        id: "channel-estimation",
-        title: "信道估计",
-        draw: (canvas) => renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, "信道估计"),
-      },
-    ];
+  else if (focus === "resource" || ["serial_parallel", "resource_grid", "pilots"].includes(stepId)) {
+    if (stepId !== "serial_parallel") charts.push({ id: "serial-parallel", title: "串并分块", draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块", metrics, sequenceWindow) });
+    if (stepId !== "resource_grid" && stepId !== "pilots") charts.push({ id: "resource-grid", title: "资源栅格", draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "资源栅格") });
+    charts.push({ id: "mapped-constellation", title: "映射后的 QAM 符号", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后的 QAM 符号") });
+    charts.push({ id: "ifft-frequency", title: "IFFT 前频域符号", draw: (canvas) => renderConstellation(canvas, visuals.ifftFrequency, [], "IFFT 前频域符号") });
   }
 
-  if (focus === "time" || focus === "cp" || focus === "waveform" || ["ifft", "cp", "tx_waveform", "remove_cp", "sync"].includes(stepId)) {
-    return [
-      {
-        id: stepId === "remove_cp" ? "remove-cp" : "ifft-time",
-        title: stepId === "remove_cp" ? "去 CP 窗口" : "IFFT 后时域波形",
-        draw: (canvas) => stepId === "remove_cp" ? renderRemoveCp(canvas, visuals.cpCompare, "去 CP 窗口") : renderWave(canvas, visuals.ifftTime, "IFFT 后时域波形"),
-      },
-      {
-        id: "cp-compare",
-        title: "CP 前后对比",
-        draw: (canvas) => renderCpCompare(canvas, visuals.cpCompare, "CP 前后对比"),
-      },
-      {
-        id: "rx-waveform",
-        title: "接收时域波形",
-        draw: (canvas) => renderWave(canvas, visuals.rxWaveform, "接收时域波形"),
-      },
-    ];
+  else if (focus === "time" || focus === "cp" || focus === "waveform" || ["ifft", "cp", "tx_waveform", "remove_cp", "sync"].includes(stepId)) {
+    if (stepId !== "ifft") charts.push({ id: "ifft-time", title: "IFFT 后时域波形", draw: (canvas) => renderWave(canvas, visuals.ifftTime, "IFFT 后时域波形") });
+    if (stepId !== "cp" && stepId !== "remove_cp") charts.push({ id: "cp-compare", title: "CP 前后对比", draw: (canvas) => renderCpCompare(canvas, visuals.cpCompare, "CP 前后对比") });
+    if (stepId !== "tx_waveform") charts.push({ id: "tx-waveform", title: "发送时域波形", draw: (canvas) => renderWave(canvas, visuals.txWaveform, "发送时域波形") });
+    if (stepId !== "sync") charts.push({ id: "rx-waveform", title: "接收时域波形", draw: (canvas) => renderWave(canvas, visuals.rxWaveform, "接收时域波形") });
   }
 
-  if (focus === "channel" || focus === "frequency" || ["channel", "fft", "channel_estimation"].includes(stepId)) {
-    return [
-      {
-        id: "channel-response",
-        title: "信道冲激/频率响应",
-        draw: (canvas) => renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, "信道冲激/频率响应"),
-      },
-      {
-        id: "rx-spectrum",
-        title: "接收信号频谱",
-        draw: (canvas) => renderSpectrum(canvas, visuals.rxSpectrum, "接收信号频谱"),
-      },
-      {
-        id: "pre-equalization",
-        title: "FFT 后子载波",
-        draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "FFT 后子载波"),
-      },
-    ];
+  else if (focus === "channel" || focus === "frequency" || ["channel", "fft", "channel_estimation"].includes(stepId)) {
+    if (stepId !== "channel") charts.push({ id: "channel-response", title: "信道冲激/频率响应", draw: (canvas) => renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, "信道冲激/频率响应") });
+    charts.push({ id: "tx-spectrum", title: "发送信号频谱", draw: (canvas) => renderSpectrum(canvas, visuals.txSpectrum || [], "发送信号频谱") });
+    charts.push({ id: "rx-spectrum", title: "接收信号频谱", draw: (canvas) => renderSpectrum(canvas, visuals.rxSpectrum, "接收信号频谱") });
+    if (stepId !== "fft") charts.push({ id: "pre-equalization", title: "FFT 后子载波", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "FFT 后子载波") });
   }
 
-  if (focus === "metrics" || stepId === "metrics") {
-    return [
-      {
-        id: "ber",
-        title: "BER 曲线",
-        draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER 曲线"),
-      },
-      {
-        id: "post-equalization",
-        title: "最终星座",
-        draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "最终星座"),
-      },
-      {
-        id: "rx-bits",
-        title: "错误比特标记",
-        draw: (canvas) => renderBits(canvas, visuals.rxBits, "错误比特标记", sequenceWindow),
-      },
-    ];
+  else if (focus === "metrics" || stepId === "metrics") {
+    charts.push({ id: "ber", title: "BER 曲线", draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER 曲线") });
+    charts.push({ id: "post-equalization", title: "最终星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "最终星座") });
+    charts.push({ id: "rx-bits", title: "错误比特标记", draw: (canvas) => renderBits(canvas, visuals.rxBits, "错误比特标记", sequenceWindow) });
   }
 
-  return buildEngineeringCharts(visuals, metrics).slice(0, 3);
+  else {
+    return buildEngineeringCharts(visuals, metrics).slice(0, 3);
+  }
+
+  return charts.slice(0, 3);
 }
 
 function formatMetric(value = 0) {

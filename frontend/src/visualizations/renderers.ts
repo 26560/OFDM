@@ -52,7 +52,7 @@ function frame(ctx: Ctx, width: number, height: number, title: string) {
 }
 
 function plotArea(width: number, height: number): Area {
-  return { left: 44, right: width - 18, top: 36, bottom: height - 26 };
+  return { left: 44, right: width - 18, top: 48, bottom: height - 26 };
 }
 
 function drawAxes(ctx: Ctx, area: Area) {
@@ -310,7 +310,7 @@ export function renderWave(canvas: HTMLCanvasElement, data: WavePoint[], title =
   drawAxes(ctx, area);
   drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.data, 1.4);
   drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.mag })), area, COLORS.green, 1.2);
-  legend(ctx, area.left + 10, area.top + 12, [["实部", COLORS.data], ["幅度", COLORS.green]]);
+  legend(ctx, area.left + 10, area.top - 14, [["实部", COLORS.data], ["幅度", COLORS.green]]);
 }
 
 export function renderSpectrum(canvas: HTMLCanvasElement, data: Series, title = "频谱") {
@@ -351,7 +351,7 @@ export function renderConstellation(canvas: HTMLCanvasElement, points: ComplexPo
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  legend(ctx, area.left + 10, area.top + 12, [["处理点", COLORS.data], ["理想点", COLORS.red]]);
+  legend(ctx, area.left + 10, area.top - 14, [["处理点", COLORS.data], ["理想点", COLORS.red]]);
 }
 
 export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCell[], title = "资源栅格") {
@@ -380,7 +380,7 @@ export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCel
   }
   ctx.strokeStyle = COLORS.grid;
   ctx.strokeRect(area.left, area.top, area.right - area.left, area.bottom - area.top);
-  legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+  legend(ctx, area.left + 8, area.top - 14, [["数据", COLORS.data], ["导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
 }
 
 export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: ComplexPoint[], cells: ResourceCell[], title = "串并转换", metrics?: Partial<Metrics>, window?: SequenceWindow) {
@@ -501,9 +501,9 @@ export function renderResourceGridStage(canvas: HTMLCanvasElement, cells: Resour
   ctx.strokeStyle = COLORS.grid;
   ctx.strokeRect(area.left, area.top, area.right - area.left, area.bottom - area.top);
   if (stage === "pilots") {
-    legend(ctx, area.left + 8, area.top - 4, [["数据", COLORS.data], ["新插入导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+    legend(ctx, area.left + 8, area.top - 14, [["数据", COLORS.data], ["新插入导频", COLORS.pilot], ["DC", COLORS.red], ["保护", COLORS.guard]]);
   } else {
-    legend(ctx, area.left + 8, area.top - 4, [["数据子载波", COLORS.data], ["导频预留", COLORS.reserved], ["DC", COLORS.red], ["保护", COLORS.guard]]);
+    legend(ctx, area.left + 8, area.top - 14, [["数据子载波", COLORS.data], ["导频预留", COLORS.reserved], ["DC", COLORS.red], ["保护", COLORS.guard]]);
   }
 }
 
@@ -514,7 +514,7 @@ export function renderChannel(canvas: HTMLCanvasElement, data: Visuals["channelF
   drawAxes(ctx, area);
   drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.true })), area, COLORS.data, 1.7);
   drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.estimated })), area, COLORS.pilot, 1.5);
-  legend(ctx, area.left + 10, area.top + 12, [["真实 H(f)", COLORS.data], ["估计 H(f)", COLORS.pilot]]);
+  legend(ctx, area.left + 10, area.top - 14, [["真实 H(f)", COLORS.data], ["估计 H(f)", COLORS.pilot]]);
   if (impulse?.length) {
     ctx.fillStyle = COLORS.green;
     const maxMag = Math.max(...impulse.map((p) => p.mag), 1e-9);
@@ -629,7 +629,7 @@ export function renderCpCompare(canvas: HTMLCanvasElement, data: Visuals["cpComp
   drawAxes(ctx, area);
   drawLine(ctx, (data?.with || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.pilot, 1.5);
   drawLine(ctx, (data?.without || []).map((p) => ({ x: p.x + (data?.cpLength || 0), y: p.real })), area, COLORS.data, 1.2);
-  legend(ctx, area.left + 10, area.top + 12, [["加 CP", COLORS.pilot], ["原符号", COLORS.data]]);
+  legend(ctx, area.left + 10, area.top - 14, [["加 CP", COLORS.pilot], ["原符号", COLORS.data]]);
 }
 
 export function renderRemoveCp(canvas: HTMLCanvasElement, data: Visuals["cpCompare"], title = "去 CP") {
@@ -672,10 +672,10 @@ export function renderRemoveCp(canvas: HTMLCanvasElement, data: Visuals["cpCompa
 
   ctx.fillStyle = COLORS.pilot;
   ctx.font = "700 12px system-ui, sans-serif";
-  ctx.fillText(`丢弃 CP: ${cpLength} 点`, area.left + 10, area.top + 18);
+  ctx.fillText(`丢弃 CP: ${cpLength} 点`, area.left + 10, area.top - 6);
   ctx.fillStyle = COLORS.data;
-  ctx.fillText("保留 N 点 FFT 窗", cpRight + 10, area.top + 18);
-  legend(ctx, area.left + 10, area.bottom - 10, [["被去掉的 CP", COLORS.pilot], ["送入 FFT 的符号", COLORS.data]]);
+  ctx.fillText("保留 N 点 FFT 窗", cpRight + 10, area.top - 6);
+  legend(ctx, area.left + 8, area.bottom + 10, [["被去掉的 CP", COLORS.pilot], ["送入 FFT 的符号", COLORS.data]]);
 }
 
 function colorForComplex(point?: ComplexPoint) {

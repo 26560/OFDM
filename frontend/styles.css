@@ -78,7 +78,7 @@ button {
   margin: 0 auto;
 }
 
-.topbar, .left-panel, .right-panel, .main-visual, #params, #explain {
+.topbar, .left-panel, .right-panel, .main-visual, #params {
   background: var(--panel);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
@@ -221,9 +221,7 @@ button {
 .right-panel {
   grid-column: 3;
   grid-row: 2;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 20px;
+  display: block;
   overflow-y: auto;
   background: transparent;
   border: 0;
@@ -232,7 +230,7 @@ button {
   -webkit-backdrop-filter: none;
 }
 
-#params, #explain {
+#params {
   padding: 20px;
 }
 
@@ -854,8 +852,6 @@ button {
   .right-panel {
     grid-column: 1 / 3;
     grid-row: 3;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto;
   }
   .workspace {
     grid-column: 2;
@@ -876,7 +872,7 @@ button {
   .status-strip {
     flex-wrap: wrap;
   }
-  .visual-header, .right-panel, .context-grid, .experiment-compare-grid, .param-grid, .toggles {
+  .visual-header, .context-grid, .experiment-compare-grid, .param-grid, .toggles {
     grid-template-columns: 1fr;
   }
   .left-panel {
@@ -888,9 +884,6 @@ button {
   }
   .context-grid:not(.engineering-grid) .context-card:nth-child(n + 3) {
     display: none;
-  }
-  .right-panel {
-    grid-template-columns: 1fr;
   }
   .related-header,
   .experiment-card-header {
