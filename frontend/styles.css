@@ -264,10 +264,6 @@ button {
   letter-spacing: 0.05em;
 }
 
-.panel-title.compact {
-  margin-top: 20px;
-}
-
 /* Timeline */
 .timeline-group h3 {
   margin: 20px 0 12px;
@@ -648,67 +644,6 @@ button {
   display: flex;
   gap: 12px;
   margin-top: 20px;
-}
-
-.micro-help {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
-  padding: 12px;
-  background: #eff6ff;
-  border-left: 3px solid var(--blue);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-
-/* Experiments */
-.experiments {
-  display: grid;
-  gap: 12px;
-}
-
-.experiment-btn, .case-btn {
-  width: 100%;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  padding: 14px;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-}
-
-.experiment-btn strong, .case-btn span, .case-btn strong {
-  display: block;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.experiment-btn span {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.experiment-btn:hover, .case-btn:hover {
-  border-color: var(--blue);
-  background: #f8fafc;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(0,0,0,0.05);
-}
-
-.experiment-result {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.case-btn strong {
-  margin-top: 4px;
-  color: var(--green);
 }
 
 /* Explain Section */

@@ -2,7 +2,7 @@ import type { ChangeEvent } from "react";
 
 import type { OfdmParams } from "../types/simulation";
 import type { SimulationStore } from "../stores/useSimulation";
-import { clamp, labelBool, sci } from "../utils/format";
+import { clamp, labelBool } from "../utils/format";
 
 export function ParameterPanel({ store }: { store: SimulationStore }) {
   const p = store.params;
@@ -37,26 +37,6 @@ export function ParameterPanel({ store }: { store: SimulationStore }) {
         <button className="primary-btn" onClick={() => store.runSimulation(p)}>运行仿真</button>
         <button className="ghost-btn" onClick={store.reset}>默认参数</button>
       </div>
-      <div className="micro-help">调制阶数越高，每个子载波每次可带更多 bit，但需要更高 SNR。CP 用吞吐换抗多径能力，CFO 会让星座旋转并破坏正交。</div>
-      <div className="panel-title compact">内置实验</div>
-      <div className="experiments">
-        {store.defaults?.experiments.map((exp) => (
-          <button className="experiment-btn" key={exp.id} onClick={() => store.runExperiment(exp.id)}>
-            <strong>{exp.title}</strong>
-            <span>{exp.description}</span>
-          </button>
-        ))}
-      </div>
-      {store.experiment && (
-        <div className="experiment-result">
-          {store.experiment.cases.map((item) => (
-            <button className="case-btn" key={item.label} onClick={() => store.loadCase(item.params)}>
-              <span>{item.label}</span>
-              <strong>BER {sci(item.metrics.ber)} · EVM {(item.metrics.evm * 100).toFixed(1)}%</strong>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -106,4 +86,3 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
     </label>
   );
 }
-
