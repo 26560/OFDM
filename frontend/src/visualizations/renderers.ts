@@ -282,7 +282,8 @@ function drawBitLanes(
 export function renderScrambleCompare(canvas: HTMLCanvasElement, data: Visuals["scrambleCompare"], title = "扰码/编码/交织", window?: SequenceWindow) {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
-  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 60, bottom: height - 30 };
+  const statusY = height - 14;
+  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 60, bottom: statusY - 20 };
   const input = data?.inputBits || [];
   const output = data?.outputBits || [];
   const count = Math.min(input.length, output.length);
@@ -296,7 +297,7 @@ export function renderScrambleCompare(canvas: HTMLCanvasElement, data: Visuals["
   drawScrambleWindow(ctx, input.slice(win.start, win.end), output.slice(win.start, win.end), zoomArea, `短窗口 ${win.start + 1}-${win.end}`, { dense: false });
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(data?.enabled ? `模块开启: 共 ${data?.changedCount || 0} 位发生变化/重排` : "模块关闭: 原样透明传递", area.left, area.bottom + 4);
+  ctx.fillText(data?.enabled ? `模块开启: 共 ${data?.changedCount || 0} 位发生变化/重排` : "模块关闭: 原样透明传递", area.left, statusY);
 }
 
 function drawScrambleWindow(
