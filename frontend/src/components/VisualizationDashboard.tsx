@@ -10,6 +10,7 @@ import {
   renderChannel,
   renderConstellation,
   renderCpCompare,
+  renderParallelSerial,
   renderRemoveCp,
   renderResourceGrid,
   renderResourceGridStage,
@@ -176,6 +177,8 @@ function drawStepMain(
 ) {
   if (stepId === "serial_parallel") {
     renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title, metrics);
+  } else if (stepId === "parallel_serial") {
+    renderParallelSerial(canvas, visuals.postEqualizationConstellation, visuals.resourceGrid, title, metrics);
   } else if (stepId === "scramble") {
     renderScrambleCompare(canvas, visuals.scrambleCompare, title, sequenceWindow);
   } else if (stepId === "resource_grid") {
@@ -257,6 +260,12 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
     if (stepId !== "qam") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
     if (stepId !== "equalize") charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });
     charts.push({ id: "post-equalization", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
+  }
+
+  else if (stepId === "parallel_serial") {
+    charts.push({ id: "equalized-constellation", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
+    charts.push({ id: "resource-grid", title: "接收数据资源格", draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "接收数据资源格") });
+    charts.push({ id: "demod-preview", title: "解调输入符号", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "解调输入符号") });
   }
 
   else if (focus === "resource" || ["serial_parallel", "resource_grid", "pilots"].includes(stepId)) {

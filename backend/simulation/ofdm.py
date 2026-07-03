@@ -280,7 +280,8 @@ def run_ofdm(params: Dict | None = None) -> Dict:
         _snapshot("fft", "时域采样", "接收频域子载波", "frequency"),
         _snapshot("channel_estimation", "导频接收值", "估计信道频响", "channel"),
         _snapshot("equalize", "FFT 后子载波", "均衡后的子载波符号", "equalized"),
-        _snapshot("demod", "均衡后星座点", "判决得到 bit group", "constellation"),
+        _snapshot("parallel_serial", "均衡后资源格", f"{len(rx_symbols)} 个串行 QAM 符号", "resource"),
+        _snapshot("demod", "串行 QAM 符号", "判决得到 bit group", "constellation"),
         _snapshot("recover", "判决比特", f"{len(rx_bits)} 个恢复比特", "bits"),
         _snapshot("metrics", "发送/接收比特", f"BER={ber:.3g}, EVM={evm*100:.1f}%", "metrics"),
     ]

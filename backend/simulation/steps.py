@@ -135,11 +135,20 @@ PIPELINE_STEPS = [
         "impact": "多径信道下均衡通常显著降低 BER 和 EVM。",
     },
     {
+        "id": "parallel_serial",
+        "group": "接收机",
+        "title": "并串转换",
+        "plain": "把各条子载波车道上的小点重新排成一条队伍。",
+        "engineering": "从均衡后的频域资源格中取出数据子载波，按 OFDM 符号顺序恢复串行 QAM 符号流。",
+        "formula": "S_hat[l,k] -> s_hat[n]",
+        "impact": "确保解调器按发射端相同顺序读取符号；若资源解映射顺序错乱，后续 bit 会成组错位。",
+    },
+    {
         "id": "demod",
         "group": "接收机",
         "title": "解调",
-        "plain": "看每个小点最接近哪个标准位置，再翻译回 0 和 1。",
-        "engineering": "对均衡后符号做最近邻判决，按星座标签恢复 bit group。",
+        "plain": "看串行队伍里的每个小点最接近哪个标准位置，再翻译回 0 和 1。",
+        "engineering": "对并串转换后的 QAM 符号做最近邻判决，按星座标签恢复 bit group。",
         "formula": "b_hat = demap(argmin_i |S_hat-c_i|)",
         "impact": "星座点越分散，判决越容易跨边界出错。",
     },
@@ -162,4 +171,3 @@ PIPELINE_STEPS = [
         "impact": "BER/EVM 是衡量链路质量和调制性能的核心指标。",
     },
 ]
-

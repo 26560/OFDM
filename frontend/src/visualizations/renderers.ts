@@ -485,6 +485,64 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   }
 }
 
+export function renderParallelSerial(canvas: HTMLCanvasElement, symbols: ComplexPoint[], cells: ResourceCell[], title = "并串转换", metrics?: Partial<Metrics>) {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = plotArea(width, height);
+  const symbolCount = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
+  const dataPerSymbol = Math.max(1, Math.round((cells || []).filter((c) => c.kind === "data").length / symbolCount));
+  const bitsPerQamSymbol = Math.max(1, Math.round((metrics?.bitCount || 0) / Math.max(1, symbols.length)));
+  const gridTop = area.top + 34;
+  const gridH = Math.max(74, (area.bottom - area.top) * 0.5);
+  const rowH = gridH / symbolCount;
+  const colW = (area.right - area.left - 86) / dataPerSymbol;
+  const arrowY = gridTop + gridH + 30;
+  const streamY = Math.min(area.bottom - 26, arrowY + 26);
+  const streamH = 24;
+  const streamCount = symbols.length;
+  const streamCellW = (area.right - area.left) / Math.max(1, streamCount);
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(`均衡后并行数据: ${symbolCount} 个 OFDM 符号, 每块 ${dataPerSymbol} 个数据 QAM 符号`, area.left, area.top + 12);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.fillText(`输出串行流: ${streamCount} 个符号, 每符号 ${bitsPerQamSymbol} bit`, Math.max(area.left + 330, area.right - 330), area.top + 12);
+
+  for (let row = 0; row < symbolCount; row += 1) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText(`符号 ${row + 1}`, area.left, gridTop + row * rowH + rowH * 0.62);
+    for (let col = 0; col < dataPerSymbol; col += 1) {
+      const idx = row * dataPerSymbol + col;
+      const point = symbols[idx];
+      const x = area.left + 86 + col * colW;
+      const y = gridTop + row * rowH + 4;
+      ctx.fillStyle = point ? colorForComplex(point) : "#eef2f7";
+      ctx.fillRect(x, y, Math.max(0.35, colW - 0.8), Math.max(3, rowH - 6));
+    }
+  }
+
+  ctx.strokeStyle = COLORS.grid;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(area.left + 60, arrowY);
+  ctx.lineTo(area.right - 60, arrowY);
+  ctx.lineTo(area.right - 72, arrowY - 7);
+  ctx.moveTo(area.right - 60, arrowY);
+  ctx.lineTo(area.right - 72, arrowY + 7);
+  ctx.stroke();
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText("按 OFDM 符号顺序读出数据子载波", area.left + 76, arrowY - 10);
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.fillText("串行 QAM 符号流", area.left, streamY - 10);
+  for (let i = 0; i < streamCount; i += 1) {
+    ctx.fillStyle = colorForComplex(symbols[i]);
+    ctx.fillRect(area.left + i * streamCellW + 0.5, streamY, Math.max(0.35, streamCellW - 0.8), streamH);
+  }
+}
+
 function drawSequenceSelection(ctx: Ctx, x: number, y: number, width: number, height: number, total: number, window: { start: number; end: number }) {
   if (total <= 0) return;
   const sx = x + (window.start / total) * width;
