@@ -257,35 +257,29 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
 
   else if (focus === "constellation" || focus === "equalized" || ["qam", "equalize", "demod"].includes(stepId)) {
     charts.push({ id: "ideal-constellation", title: "理想星座", draw: (canvas) => renderConstellation(canvas, [], visuals.idealConstellation, "理想星座") });
-    if (stepId !== "qam") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
+    if (stepId !== "qam" && stepId !== "equalize") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
     if (stepId !== "equalize") charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });
     charts.push({ id: "post-equalization", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
   }
 
   else if (stepId === "parallel_serial") {
-    charts.push({ id: "equalized-constellation", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
-    charts.push({ id: "resource-grid", title: "接收数据资源格", draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "接收数据资源格") });
-    charts.push({ id: "demod-preview", title: "解调输入符号", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "解调输入符号") });
+    return [];
   }
 
   else if (focus === "resource" || ["serial_parallel", "resource_grid", "pilots"].includes(stepId)) {
-    if (stepId !== "serial_parallel") charts.push({ id: "serial-parallel", title: "串并分块", draw: (canvas) => renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, "串并分块", metrics, sequenceWindow) });
     if (stepId !== "resource_grid" && stepId !== "pilots") charts.push({ id: "resource-grid", title: "资源栅格", draw: (canvas) => renderResourceGridStage(canvas, visuals.resourceGrid, "allocation", "资源栅格") });
-    charts.push({ id: "mapped-constellation", title: "映射后的 QAM 符号", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后的 QAM 符号") });
-    charts.push({ id: "ifft-frequency", title: "IFFT 前频域符号", draw: (canvas) => renderConstellation(canvas, visuals.ifftFrequency, [], "IFFT 前频域符号") });
   }
 
   else if (focus === "time" || focus === "cp" || focus === "waveform" || ["ifft", "cp", "tx_waveform", "remove_cp", "sync"].includes(stepId)) {
-    if (stepId !== "ifft") charts.push({ id: "ifft-time", title: "IFFT 后时域波形", draw: (canvas) => renderWave(canvas, visuals.ifftTime, "IFFT 后时域波形") });
-    if (stepId !== "cp" && stepId !== "remove_cp") charts.push({ id: "cp-compare", title: "CP 前后对比", draw: (canvas) => renderCpCompare(canvas, visuals.cpCompare, "CP 前后对比") });
+    if (!["ifft", "cp", "tx_waveform", "remove_cp", "sync"].includes(stepId)) charts.push({ id: "cp-compare", title: "CP 前后对比", draw: (canvas) => renderCpCompare(canvas, visuals.cpCompare, "CP 前后对比") });
     if (stepId !== "tx_waveform") charts.push({ id: "tx-waveform", title: "发送时域波形", draw: (canvas) => renderWave(canvas, visuals.txWaveform, "发送时域波形") });
     if (stepId !== "sync") charts.push({ id: "rx-waveform", title: "接收时域波形", draw: (canvas) => renderWave(canvas, visuals.rxWaveform, "接收时域波形") });
   }
 
   else if (focus === "channel" || focus === "frequency" || ["channel", "fft", "channel_estimation"].includes(stepId)) {
-    if (stepId !== "channel") charts.push({ id: "channel-response", title: "信道冲激/频率响应", draw: (canvas) => renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, "信道冲激/频率响应") });
+    if (!["channel", "fft", "channel_estimation"].includes(stepId)) charts.push({ id: "channel-response", title: "信道冲激/频率响应", draw: (canvas) => renderChannel(canvas, visuals.channelFrequency, visuals.channelImpulse, "信道冲激/频率响应") });
     charts.push({ id: "tx-spectrum", title: "发送信号频谱", draw: (canvas) => renderSpectrum(canvas, visuals.txSpectrum || [], "发送信号频谱") });
-    charts.push({ id: "rx-spectrum", title: "接收信号频谱", draw: (canvas) => renderSpectrum(canvas, visuals.rxSpectrum, "接收信号频谱") });
+    if (stepId !== "fft") charts.push({ id: "rx-spectrum", title: "接收信号频谱", draw: (canvas) => renderSpectrum(canvas, visuals.rxSpectrum, "接收信号频谱") });
     if (stepId !== "fft") charts.push({ id: "pre-equalization", title: "FFT 后子载波", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "FFT 后子载波") });
   }
 
