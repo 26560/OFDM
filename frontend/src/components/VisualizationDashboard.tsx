@@ -14,6 +14,7 @@ import {
   renderDecisionConstellation,
   renderParallelSerial,
   renderRemoveCp,
+  renderOrthogonalSines,
   renderResourceGrid,
   renderResourceGridStage,
   renderScrambleCompare,
@@ -65,6 +66,7 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
 
   const isBitStep = step?.focus === "bits";
   const isDemodStep = step?.id === "demod";
+  const isQamStep = step?.id === "qam";
 
   return (
     <main className={`workspace ${isBitStep ? "bit-workspace" : ""}`}>
@@ -84,6 +86,11 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
         )}
         <ChartCanvas draw={drawMain} />
       </section>
+      {isQamStep && (
+        <section className="main-visual qam-orthogonal-visual">
+          <ChartCanvas draw={(canvas) => renderOrthogonalSines(canvas, visuals.resourceGrid, "时域正交正弦波")} />
+        </section>
+      )}
       <section className="related-panel">
         {isDemodStep ? (
           <div className="related-visual-group">

@@ -241,17 +241,15 @@ button {
 .workspace {
   grid-column: 2;
   grid-row: 2;
-  display: grid;
-  grid-template-rows: auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 20px;
-  align-content: start;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
 }
 
 .workspace.bit-workspace {
-  grid-template-rows: auto auto;
   align-content: start;
 }
 
@@ -341,6 +339,7 @@ button {
   display: grid;
   grid-template-rows: auto auto auto;
   align-content: start;
+  flex: 0 0 auto;
   overflow: hidden;
   background: #ffffff;
 }

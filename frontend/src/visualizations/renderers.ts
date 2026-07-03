@@ -419,6 +419,78 @@ export function renderWave(canvas: HTMLCanvasElement, data: WavePoint[], title =
   legend(ctx, area.left + 10, area.top - 14, [["实部", COLORS.data], ["幅度", COLORS.green]]);
 }
 
+export function renderOrthogonalSines(canvas: HTMLCanvasElement, cells: ResourceCell[], title = "正交正弦波") {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = { ...plotArea(width, height), top: 64, bottom: height - 34 };
+  drawAxes(ctx, area);
+
+  const maxShown = 12;
+  const activeBins = [...new Set((cells || [])
+    .filter((cell) => cell.symbol === 0 && (cell.kind === "data" || cell.kind === "pilot" || cell.kind === "active") && cell.subcarrier !== 0)
+    .map((cell) => cell.subcarrier))]
+    .sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+  const shownBins = activeBins.slice(0, maxShown);
+  const sampleCount = 220;
+  const colors = [COLORS.data, COLORS.green, COLORS.pilot, COLORS.purple, COLORS.red, "#0f766e"];
+  const sx = (t: number) => area.left + t * (area.right - area.left);
+  const sy = (value: number) => area.bottom - ((value + 1.15) / 2.3) * (area.bottom - area.top);
+
+  ctx.strokeStyle = "#e8eef4";
+  ctx.lineWidth = 1;
+  for (let i = -1; i <= 1; i += 0.5) {
+    const y = sy(i);
+    ctx.beginPath();
+    ctx.moveTo(area.left, y);
+    ctx.lineTo(area.right, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#c9d3da";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(area.left, sy(0));
+  ctx.lineTo(area.right, sy(0));
+  ctx.stroke();
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  const hint = activeBins.length > maxShown
+    ? `当前 ${activeBins.length} 个正交子载波, 为保持可读仅显示 ${maxShown} 个`
+    : `显示 ${shownBins.length} 个正交子载波的一符号周期时域波形`;
+  ctx.fillText(hint, area.left, area.top - 20);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.fillText("幅度", area.left - 30, area.top - 6);
+  ctx.fillText("t / Tu", Math.max(area.left + 70, area.right - 42), area.bottom + 22);
+
+  if (!shownBins.length) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText("暂无可绘制的活跃子载波", area.left + 12, area.top + 28);
+    return;
+  }
+
+  shownBins.forEach((bin, index) => {
+    const frequency = Math.abs(bin);
+    ctx.strokeStyle = colors[index % colors.length];
+    ctx.globalAlpha = 0.86;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const t = sample / (sampleCount - 1);
+      const x = sx(t);
+      const y = sy(Math.sin(2 * Math.PI * frequency * t));
+      if (sample === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+
+  const legendItems = shownBins.slice(0, 6).map<[string, string]>((bin, index) => [`k=${bin}`, colors[index % colors.length]]);
+  if (shownBins.length > 6) legendItems.push([`+${shownBins.length - 6}`, COLORS.muted]);
+  legend(ctx, area.left + 10, area.top - 14, legendItems);
+}
+
 export function renderSpectrum(canvas: HTMLCanvasElement, data: Series, title = "频谱") {
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
