@@ -92,6 +92,26 @@ function drawLine(ctx: Ctx, points: Series, area: Area, color: string, width = 1
   ctx.stroke();
 }
 
+function drawMappedLine(
+  ctx: Ctx,
+  points: Series,
+  map: { sx: (x: number) => number; sy: (y: number) => number },
+  color: string,
+  width = 1.7,
+) {
+  if (!points.length) return;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = map.sx(p.x);
+    const y = map.sy(p.y);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
 function legend(ctx: Ctx, x: number, y: number, items: Array<[string, string]>) {
   let offset = 0;
   ctx.font = "12px system-ui, sans-serif";
@@ -626,10 +646,52 @@ export function renderCpCompare(canvas: HTMLCanvasElement, data: Visuals["cpComp
   const { ctx, width, height } = setup(canvas);
   frame(ctx, width, height, title);
   const area = plotArea(width, height);
+  const cpLength = Math.max(0, data?.cpLength || 0);
+  const withCp = (data?.with || []).map((p) => ({ x: p.x, y: p.real }));
+  const withoutCp = (data?.without || []).map((p) => ({ x: p.x + cpLength, y: p.real }));
+  const allPoints = [...withCp, ...withoutCp];
+  if (!allPoints.length) return;
+
+  const symbolLength = data?.without?.length || Math.max(0, withCp.length - cpLength);
+  const [xmin, xmax] = range(allPoints.map((p) => p.x), [0, Math.max(1, withCp.length - 1)]);
+  const [ymin, ymax] = range(allPoints.map((p) => p.y));
+  const mapper = {
+    sx: (x: number) => area.left + ((x - xmin) / (xmax - xmin)) * (area.right - area.left),
+    sy: (y: number) => area.bottom - ((y - ymin) / (ymax - ymin)) * (area.bottom - area.top),
+  };
+
+  if (cpLength > 0) {
+    const cpRight = mapper.sx(cpLength);
+    const tailLeft = mapper.sx(symbolLength);
+    const tailRight = mapper.sx(symbolLength + cpLength);
+    ctx.fillStyle = "rgba(242, 169, 0, 0.16)";
+    ctx.fillRect(area.left, area.top, Math.max(0, cpRight - area.left), area.bottom - area.top);
+    ctx.fillStyle = "rgba(47, 128, 237, 0.10)";
+    ctx.fillRect(tailLeft, area.top, Math.max(0, tailRight - tailLeft), area.bottom - area.top);
+
+    ctx.fillStyle = COLORS.pilot;
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillText(`CP ${cpLength} 点`, area.left + 10, area.top - 6);
+    ctx.fillStyle = COLORS.data;
+    ctx.fillText("原符号尾部", Math.min(tailLeft + 8, area.right - 78), area.top - 6);
+
+    ctx.strokeStyle = "rgba(242, 169, 0, 0.55)";
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cpRight, area.top);
+    ctx.lineTo(cpRight, area.bottom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mapper.sx(cpLength / 2), area.top + 14);
+    ctx.lineTo(mapper.sx(symbolLength + cpLength / 2), area.top + 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   drawAxes(ctx, area);
-  drawLine(ctx, (data?.with || []).map((p) => ({ x: p.x, y: p.real })), area, COLORS.pilot, 1.5);
-  drawLine(ctx, (data?.without || []).map((p) => ({ x: p.x + (data?.cpLength || 0), y: p.real })), area, COLORS.data, 1.2);
-  legend(ctx, area.left + 10, area.top - 14, [["加 CP", COLORS.pilot], ["原符号", COLORS.data]]);
+  drawMappedLine(ctx, withCp, mapper, COLORS.pilot, 1.5);
+  drawMappedLine(ctx, withoutCp, mapper, COLORS.data, 1.2);
+  legend(ctx, area.left + 118, area.top - 14, [["带 CP", COLORS.pilot], ["原符号", COLORS.data]]);
 }
 
 export function renderRemoveCp(canvas: HTMLCanvasElement, data: Visuals["cpCompare"], title = "去 CP") {
