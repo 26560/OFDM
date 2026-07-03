@@ -24,6 +24,7 @@ type DecisionConstellationOptions = {
 };
 
 type BitPoint = { x: number; y: number; error?: boolean };
+const BIT_RIBBON_LABEL_WIDTH = 38;
 
 function clampWindow(total: number, window?: SequenceWindow) {
   const safeTotal = Math.max(0, total);
@@ -321,16 +322,18 @@ function drawScrambleWindow(
   drawBitRibbon(ctx, input, inputArea.left, inputArea.top, inputArea.right - inputArea.left, inputArea.bottom - inputArea.top, "输入", options);
   drawBitRibbon(ctx, output, outputArea.left, outputArea.top, outputArea.right - outputArea.left, outputArea.bottom - outputArea.top, "输出", options);
 
-  const cellWidth = (area.right - area.left) / Math.max(1, count);
+  const bitLeft = area.left + BIT_RIBBON_LABEL_WIDTH;
+  const bitWidth = Math.max(1, area.right - bitLeft);
+  const cellWidth = bitWidth / Math.max(1, count);
   for (let i = 0; i < count; i += 1) {
     const changed = output[i]?.error;
-    const x = area.left + i * cellWidth + Math.max(0.3, cellWidth * 0.12);
+    const x = bitLeft + i * cellWidth + Math.max(0.3, cellWidth * 0.12);
     ctx.fillStyle = changed ? COLORS.red : "#dbe5ee";
     ctx.fillRect(x, compareTop, Math.max(0.35, cellWidth * 0.76), compareH);
   }
   if (options.selection && count > 0) {
-    const x = area.left + (options.selection.start / count) * (area.right - area.left);
-    const w = Math.max(3, ((options.selection.end - options.selection.start) / count) * (area.right - area.left));
+    const x = bitLeft + (options.selection.start / count) * bitWidth;
+    const w = Math.max(3, ((options.selection.end - options.selection.start) / count) * bitWidth);
     ctx.fillStyle = "rgba(37, 99, 235, 0.1)";
     ctx.fillRect(x, area.top, w, compareTop + compareH - area.top);
     ctx.strokeStyle = COLORS.data;
@@ -357,12 +360,14 @@ function drawBitRibbon(
   ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillText(label, x + 8, y + 14);
 
+  const bitLeft = x + BIT_RIBBON_LABEL_WIDTH;
+  const bitWidth = Math.max(1, width - BIT_RIBBON_LABEL_WIDTH);
   const count = Math.max(1, bits.length);
-  const cellWidth = width / count;
+  const cellWidth = bitWidth / count;
   const markerWidth = options.dense ? Math.max(0.35, cellWidth - 0.3) : Math.max(1.5, Math.min(7, cellWidth * 0.68));
   for (let i = 0; i < bits.length; i += 1) {
     const bit = bits[i];
-    const markerX = x + i * cellWidth + (cellWidth - markerWidth) / 2;
+    const markerX = bitLeft + i * cellWidth + (cellWidth - markerWidth) / 2;
     const markerY = bit.y ? y + 8 : y + height / 2 + 4;
     const markerH = Math.max(8, height / 2 - 14);
     ctx.fillStyle = bit.error ? COLORS.red : bit.y ? COLORS.data : "#94a3b8";
