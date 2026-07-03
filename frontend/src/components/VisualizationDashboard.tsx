@@ -74,7 +74,6 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
             <span>{step?.group || "OFDM"}</span>
             <h2>{step?.title || "加载中"}</h2>
           </div>
-          <p>{step?.plain || ""}</p>
         </div>
         {!isDemodStep && sequenceLength > 0 && (
           <SequenceWindowControl
