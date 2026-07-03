@@ -233,6 +233,7 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     visuals = {
         "sourceBits": _bit_points(source_bits),
         "bits": _bit_points(tx_bits),
+        "txBits": _bit_points(interleaved),
         "rxBits": [{"x": int(i), "y": int(v), "error": bool(tx_bits[i] != rx_bits[i])} for i, v in enumerate(rx_bits)],
         "scrambleCompare": {
             "enabled": bool(params["coding_interleaving_enabled"]),

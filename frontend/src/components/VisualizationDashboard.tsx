@@ -26,7 +26,6 @@ type ChartSpec = {
 };
 
 export function VisualizationDashboard({ store }: { store: SimulationStore }) {
-  const [engineeringDashboard, setEngineeringDashboard] = useState(false);
   const [sequenceWindow, setSequenceWindow] = useState<SequenceWindow>({ start: 0, size: 96 });
   const step = store.steps[store.currentStep];
   const visuals = store.result?.visuals;
@@ -54,10 +53,8 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
 
   const relatedCharts = useMemo(() => {
     if (!step || !visuals) return [];
-    return engineeringDashboard
-      ? buildEngineeringCharts(visuals, metrics)
-      : buildContextCharts(step.id, step.focus, visuals, metrics, effectiveSequenceWindow);
-  }, [effectiveSequenceWindow, engineeringDashboard, metrics, step, visuals]);
+    return buildContextCharts(step.id, step.focus, visuals, metrics, effectiveSequenceWindow);
+  }, [effectiveSequenceWindow, metrics, step, visuals]);
 
   if (!visuals) {
     return <main className="workspace"><section className="main-visual" /></main>;
@@ -85,20 +82,7 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
         <ChartCanvas draw={drawMain} />
       </section>
       <section className="related-panel">
-        <div className="related-header">
-          <div>
-            <span>{store.mode === "实验模式" && store.experiment ? "实验对比" : "相关观察图"}</span>
-            <p>{engineeringDashboard ? "完整工程仪表盘" : "只保留和当前步骤最相关的辅助图"}</p>
-          </div>
-          <button
-            aria-pressed={engineeringDashboard}
-            className={`dashboard-toggle ${engineeringDashboard ? "active" : ""}`}
-            onClick={() => setEngineeringDashboard((current) => !current)}
-          >
-            工程仪表盘
-          </button>
-        </div>
-        {store.mode === "实验模式" && store.experiment && !engineeringDashboard ? (
+        {store.mode === "实验模式" && store.experiment ? (
           <div className="experiment-compare-grid">
             {store.experiment.cases.map((item) => (
               <article className="experiment-compare-card" key={item.label}>
@@ -111,7 +95,7 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
             ))}
           </div>
         ) : (
-          <div className={`context-grid ${engineeringDashboard ? "engineering-grid" : ""}`}>
+          <div className="context-grid">
             {relatedCharts.map((chart) => (
               <article className="context-card" key={chart.id}>
                 <ChartCanvas draw={chart.draw} />
@@ -263,7 +247,7 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
   const charts: ChartSpec[] = [];
 
   if (focus === "bits" || stepId === "source" || stepId === "recover" || stepId === "scramble") {
-    if (stepId !== "source") charts.push({ id: "tx-bits", title: "发送比特流", draw: (canvas) => renderBits(canvas, visuals.bits, "发送比特流", sequenceWindow) });
+    if (stepId !== "source") charts.push({ id: "tx-bits", title: "发送比特流", draw: (canvas) => renderBits(canvas, visuals.txBits || visuals.bits, "发送比特流（扰码/交织后）", sequenceWindow) });
     if (stepId === "scramble") charts.push({ id: "source-bits", title: "输入比特参考", draw: (canvas) => renderBits(canvas, visuals.scrambleCompare?.inputBits || [], "输入比特参考", sequenceWindow) });
     if (stepId !== "recover") charts.push({ id: "rx-bits", title: "恢复比特与错误点", draw: (canvas) => renderBits(canvas, visuals.rxBits, "恢复比特与错误点", sequenceWindow) });
     charts.push({ id: "ber", title: "BER / EVM", draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM") });

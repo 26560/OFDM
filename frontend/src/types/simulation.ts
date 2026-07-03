@@ -68,6 +68,7 @@ export interface ResourceCell {
 export interface Visuals {
   sourceBits: Array<{ x: number; y: number; error?: boolean }>;
   bits: Array<{ x: number; y: number; error?: boolean }>;
+  txBits: Array<{ x: number; y: number; error?: boolean }>;
   rxBits: Array<{ x: number; y: number; error?: boolean }>;
   scrambleCompare: {
     enabled: boolean;

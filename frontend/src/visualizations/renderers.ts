@@ -532,8 +532,19 @@ export function renderChannel(canvas: HTMLCanvasElement, data: Visuals["channelF
   frame(ctx, width, height, title);
   const area = plotArea(width, height);
   drawAxes(ctx, area);
-  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.true })), area, COLORS.data, 1.7);
-  drawLine(ctx, (data || []).map((p) => ({ x: p.x, y: p.estimated })), area, COLORS.pilot, 1.5);
+  const trueResponse = (data || []).map((p) => ({ x: p.x, y: p.true }));
+  const estimatedResponse = (data || []).map((p) => ({ x: p.x, y: p.estimated }));
+  const responsePoints = [...trueResponse, ...estimatedResponse];
+  if (responsePoints.length) {
+    const [xmin, xmax] = range(responsePoints.map((p) => p.x));
+    const [ymin, ymax] = range(responsePoints.map((p) => p.y));
+    const mapper = {
+      sx: (x: number) => area.left + ((x - xmin) / (xmax - xmin)) * (area.right - area.left),
+      sy: (y: number) => area.bottom - ((y - ymin) / (ymax - ymin)) * (area.bottom - area.top),
+    };
+    drawMappedLine(ctx, trueResponse, mapper, COLORS.data, 1.7);
+    drawMappedLine(ctx, estimatedResponse, mapper, COLORS.pilot, 1.5);
+  }
   legend(ctx, area.left + 10, area.top - 14, [["真实 H(f)", COLORS.data], ["估计 H(f)", COLORS.pilot]]);
   if (impulse?.length) {
     ctx.fillStyle = COLORS.green;
