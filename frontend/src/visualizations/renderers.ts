@@ -410,7 +410,7 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   const symbolCount = Math.max(1, ...((cells || []).map((c) => c.symbol + 1)));
   const dataPerSymbol = Math.max(1, Math.round((cells || []).filter((c) => c.kind === "data").length / symbolCount));
   const bitsPerQamSymbol = Math.max(1, Math.round((metrics?.bitCount || 0) / Math.max(1, symbols.length)));
-  const win = clampWindow(symbols.length, window);
+  const win = window ? clampWindow(symbols.length, window) : undefined;
   const shownRows = symbolCount;
   const shownCols = dataPerSymbol;
   const streamY = area.top + 34;
@@ -418,7 +418,7 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
   const streamCount = symbols.length;
   const streamCellW = (area.right - area.left) / Math.max(1, streamCount);
   const zoomH = 34;
-  const zoomTop = area.bottom - zoomH;
+  const zoomTop = win ? area.bottom - zoomH : area.bottom;
 
   ctx.fillStyle = COLORS.muted;
   ctx.font = "600 12px system-ui, sans-serif";
@@ -430,7 +430,9 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
     ctx.fillStyle = colorForComplex(point);
     ctx.fillRect(area.left + i * streamCellW + 0.5, streamY, Math.max(0.35, streamCellW - 0.8), streamH);
   }
-  drawSequenceSelection(ctx, area.left, streamY, area.right - area.left, streamH, streamCount, win);
+  if (win) {
+    drawSequenceSelection(ctx, area.left, streamY, area.right - area.left, streamH, streamCount, win);
+  }
 
   ctx.strokeStyle = COLORS.grid;
   ctx.lineWidth = 1.4;
@@ -466,18 +468,20 @@ export function renderSerialParallel(canvas: HTMLCanvasElement, symbols: Complex
     }
   }
 
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(`短窗口 QAM 符号 ${win.start + 1}-${win.end}`, area.left, zoomTop - 10);
-  const zoomSymbols = symbols.slice(win.start, win.end);
-  const zoomCellW = (area.right - area.left) / Math.max(1, zoomSymbols.length);
-  ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(area.left, zoomTop, area.right - area.left, zoomH);
-  ctx.strokeStyle = COLORS.grid;
-  ctx.strokeRect(area.left, zoomTop, area.right - area.left, zoomH);
-  for (let i = 0; i < zoomSymbols.length; i += 1) {
-    ctx.fillStyle = colorForComplex(zoomSymbols[i]);
-    ctx.fillRect(area.left + i * zoomCellW + 0.5, zoomTop + 5, Math.max(1.5, zoomCellW - 1), zoomH - 10);
+  if (win) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText(`短窗口 QAM 符号 ${win.start + 1}-${win.end}`, area.left, zoomTop - 10);
+    const zoomSymbols = symbols.slice(win.start, win.end);
+    const zoomCellW = (area.right - area.left) / Math.max(1, zoomSymbols.length);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(area.left, zoomTop, area.right - area.left, zoomH);
+    ctx.strokeStyle = COLORS.grid;
+    ctx.strokeRect(area.left, zoomTop, area.right - area.left, zoomH);
+    for (let i = 0; i < zoomSymbols.length; i += 1) {
+      ctx.fillStyle = colorForComplex(zoomSymbols[i]);
+      ctx.fillRect(area.left + i * zoomCellW + 0.5, zoomTop + 5, Math.max(1.5, zoomCellW - 1), zoomH - 10);
+    }
   }
 }
 

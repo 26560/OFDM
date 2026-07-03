@@ -161,7 +161,6 @@ function getSequenceLength(stepId: string | undefined, visuals: Visuals | undefi
   if (!stepId || !visuals) return 0;
   if (stepId === "source") return Math.min(visuals.bits?.length || 0, visuals.rxBits?.length || 0);
   if (stepId === "scramble") return Math.min(visuals.scrambleCompare?.inputBits?.length || 0, visuals.scrambleCompare?.outputBits?.length || 0);
-  if (stepId === "serial_parallel") return visuals.mappedConstellation?.length || 0;
   if (stepId === "recover") return visuals.rxBits?.length || 0;
   return 0;
 }
@@ -176,7 +175,7 @@ function drawStepMain(
   sequenceWindow?: SequenceWindow,
 ) {
   if (stepId === "serial_parallel") {
-    renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title, metrics, sequenceWindow);
+    renderSerialParallel(canvas, visuals.mappedConstellation, visuals.resourceGrid, title, metrics);
   } else if (stepId === "scramble") {
     renderScrambleCompare(canvas, visuals.scrambleCompare, title, sequenceWindow);
   } else if (stepId === "resource_grid") {
