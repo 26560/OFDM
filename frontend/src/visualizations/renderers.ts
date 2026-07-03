@@ -1,4 +1,4 @@
-import type { ComplexPoint, Metrics, ResourceCell, Visuals, WavePoint } from "../types/simulation";
+import type { ComplexPoint, DecisionPoint, Metrics, ResourceCell, Visuals, WavePoint } from "../types/simulation";
 
 const COLORS = {
   ink: "#263238",
@@ -18,6 +18,10 @@ type Ctx = CanvasRenderingContext2D;
 type Area = { left: number; right: number; top: number; bottom: number };
 type Series = Array<{ x: number; y: number }>;
 export type SequenceWindow = { start: number; size: number };
+type DecisionConstellationOptions = {
+  compact?: boolean;
+  labels?: "auto" | "none";
+};
 
 type BitPoint = { x: number; y: number; error?: boolean };
 
@@ -112,6 +116,52 @@ function drawMappedLine(
   ctx.stroke();
 }
 
+function percentile(values: number[], ratio: number) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * ratio)));
+  return sorted[index];
+}
+
+function robustAxisRange(values: number[], idealValues: number[]): [number, number] {
+  const all = [...values, ...idealValues];
+  if (!all.length) return [-1, 1];
+  const idealMin = idealValues.length ? Math.min(...idealValues) : Math.min(...all);
+  const idealMax = idealValues.length ? Math.max(...idealValues) : Math.max(...all);
+  const bodyAbs = percentile(values.map((value) => Math.abs(value)), 0.95);
+  const bodyLimit = Math.max(bodyAbs * 1.18, Math.abs(idealMin) * 1.22, Math.abs(idealMax) * 1.22, 0.9);
+  const min = Math.min(-bodyLimit, idealMin * 1.18);
+  const max = Math.max(bodyLimit, idealMax * 1.18);
+  const span = max - min;
+  return [min - span * 0.06, max + span * 0.06];
+}
+
+function decisionPlotArea(width: number, height: number, options: DecisionConstellationOptions = {}): Area {
+  const frameArea = options.compact
+    ? plotArea(width, height)
+    : { left: 44, right: width - 18, top: 54, bottom: height - 42 };
+  const markerPad = options.compact ? 10 : 12;
+  const labelPad = options.labels === "none" ? 4 : options.compact ? 8 : 14;
+  return {
+    left: frameArea.left + markerPad,
+    right: frameArea.right - markerPad - labelPad,
+    top: frameArea.top + markerPad,
+    bottom: frameArea.bottom - markerPad,
+  };
+}
+
+function drawDiamond(ctx: Ctx, x: number, y: number, radius: number, color: string) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x + radius, y);
+  ctx.lineTo(x, y + radius);
+  ctx.lineTo(x - radius, y);
+  ctx.closePath();
+  ctx.stroke();
+}
+
 function legend(ctx: Ctx, x: number, y: number, items: Array<[string, string]>) {
   let offset = 0;
   ctx.font = "12px system-ui, sans-serif";
@@ -143,6 +193,36 @@ export function renderBits(canvas: HTMLCanvasElement, data: Visuals["bits"], tit
   ctx.fillText(`短窗口 ${win.start + 1}-${win.end}`, area.left, zoomArea.top - 10);
   drawBitLanes(ctx, (data || []).slice(win.start, win.end), zoomArea, { dense: false });
   legend(ctx, area.left + 34, area.bottom + 4, [["bit=1", COLORS.data], ["bit=0", "#94a3b8"], ["错误", COLORS.red]]);
+}
+
+export function renderBitErrors(canvas: HTMLCanvasElement, data: Visuals["bits"], title = "错误标记", window?: SequenceWindow) {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = { ...plotArea(width, height), left: 28, right: width - 22, top: 62, bottom: height - 42 };
+  const items = data || [];
+  const count = items.length;
+  const win = clampWindow(count, window);
+  const shown = items.slice(win.start, win.end);
+  const errorCount = items.filter((item) => item.error).length;
+  const cellWidth = (area.right - area.left) / Math.max(1, shown.length);
+  const cellHeight = Math.max(16, Math.min(34, (area.bottom - area.top) * 0.32));
+  const y = area.top + (area.bottom - area.top - cellHeight) / 2;
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(`判决错误 ${errorCount} / ${count} bit`, area.left, area.top - 16);
+  ctx.fillText(`窗口 ${win.start + 1}-${win.end}`, Math.max(area.left + 170, area.right - 120), area.top - 16);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(area.left, y, area.right - area.left, cellHeight);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.strokeRect(area.left, y, area.right - area.left, cellHeight);
+
+  shown.forEach((item, index) => {
+    const x = area.left + index * cellWidth;
+    ctx.fillStyle = item.error ? COLORS.red : "#dbe5ee";
+    ctx.fillRect(x + Math.max(0.5, cellWidth * 0.12), y + 4, Math.max(1, cellWidth * 0.76), cellHeight - 8);
+  });
+  legend(ctx, area.left + 8, area.bottom + 8, [["正确", "#dbe5ee"], ["错误", COLORS.red]]);
 }
 
 function drawBitLanes(
@@ -372,6 +452,107 @@ export function renderConstellation(canvas: HTMLCanvasElement, points: ComplexPo
   }
   ctx.globalAlpha = 1;
   legend(ctx, area.left + 10, area.top - 14, [["处理点", COLORS.data], ["理想点", COLORS.red]]);
+}
+
+export function renderDecisionConstellation(canvas: HTMLCanvasElement, points: DecisionPoint[], ideal: ComplexPoint[], title = "判决星座图", options: DecisionConstellationOptions = {}) {
+  const { ctx, width, height } = setup(canvas);
+  frame(ctx, width, height, title);
+  const area = decisionPlotArea(width, height, options);
+  drawAxes(ctx, area);
+  const [xmin, xmax] = robustAxisRange((points || []).map((p) => p.x), (ideal || []).map((p) => p.x));
+  const [ymin, ymax] = robustAxisRange((points || []).map((p) => p.y), (ideal || []).map((p) => p.y));
+  const sx = (x: number) => area.left + ((x - xmin) / (xmax - xmin)) * (area.right - area.left);
+  const sy = (y: number) => area.bottom - ((y - ymin) / (ymax - ymin)) * (area.bottom - area.top);
+  const clipX = (value: number) => Math.max(xmin + (xmax - xmin) * 0.012, Math.min(xmax - (xmax - xmin) * 0.012, value));
+  const clipY = (value: number) => Math.max(ymin + (ymax - ymin) * 0.012, Math.min(ymax - (ymax - ymin) * 0.012, value));
+  const xs = [...new Set((ideal || []).map((p) => Number(p.x.toFixed(6))))].sort((a, b) => a - b);
+  const ys = [...new Set((ideal || []).map((p) => Number(p.y.toFixed(6))))].sort((a, b) => a - b);
+  const showLabels = options.labels !== "none" && (ideal || []).length <= 4;
+
+  ctx.strokeStyle = "#c9d3da";
+  ctx.beginPath();
+  ctx.moveTo(area.left, sy(0));
+  ctx.lineTo(area.right, sy(0));
+  ctx.moveTo(sx(0), area.top);
+  ctx.lineTo(sx(0), area.bottom);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = "#9fb0bc";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < xs.length - 1; i += 1) {
+    const x = (xs[i] + xs[i + 1]) / 2;
+    ctx.beginPath();
+    ctx.moveTo(sx(x), area.top);
+    ctx.lineTo(sx(x), area.bottom);
+    ctx.stroke();
+  }
+  for (let i = 0; i < ys.length - 1; i += 1) {
+    const y = (ys[i] + ys[i + 1]) / 2;
+    ctx.beginPath();
+    ctx.moveTo(area.left, sy(y));
+    ctx.lineTo(area.right, sy(y));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  for (const point of ideal || []) {
+    const x = sx(point.x);
+    const y = sy(point.y);
+    ctx.strokeStyle = COLORS.red;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (showLabels && point.label) {
+      ctx.fillStyle = COLORS.red;
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.fillText(point.label, x + 8, y - 6);
+    }
+  }
+
+  let outlierCount = 0;
+  ctx.globalAlpha = 0.34;
+  for (const point of (points || []).filter((item) => !item.error)) {
+    const outlier = point.x < xmin || point.x > xmax || point.y < ymin || point.y > ymax;
+    if (outlier) outlierCount += 1;
+    const x = sx(clipX(point.x));
+    const y = sy(clipY(point.y));
+    ctx.fillStyle = COLORS.data;
+    ctx.beginPath();
+    ctx.arc(x, y, outlier ? 3 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    if (outlier) drawDiamond(ctx, x, y, 6, "#9fb0bc");
+  }
+  ctx.globalAlpha = 1;
+
+  for (const point of (points || []).filter((item) => item.error)) {
+    const outlier = point.x < xmin || point.x > xmax || point.y < ymin || point.y > ymax;
+    if (outlier) outlierCount += 1;
+    const x = sx(clipX(point.x));
+    const y = sy(clipY(point.y));
+    ctx.strokeStyle = COLORS.red;
+    ctx.fillStyle = outlier ? "rgba(217, 77, 69, 0.18)" : "rgba(217, 77, 69, 0.08)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(x, y, outlier ? 7 : 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y - 4);
+    ctx.lineTo(x + 4, y + 4);
+    ctx.moveTo(x + 4, y - 4);
+    ctx.lineTo(x - 4, y + 4);
+    ctx.stroke();
+    if (outlier) drawDiamond(ctx, x, y, 8, "#9fb0bc");
+  }
+
+  if (outlierCount > 0) {
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText(`离群点 ${outlierCount} 个已钳制到边缘`, Math.max(12, area.right - 170), Math.min(height - 8, area.bottom + 18));
+  }
+  legend(ctx, area.left + 10, area.top - 14, [["正确判决", COLORS.data], ["错误判决", COLORS.red], ["离群点", "#9fb0bc"]]);
 }
 
 export function renderResourceGrid(canvas: HTMLCanvasElement, cells: ResourceCell[], title = "资源栅格") {

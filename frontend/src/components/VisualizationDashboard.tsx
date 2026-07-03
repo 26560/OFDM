@@ -6,10 +6,12 @@ import { ChartCanvas } from "../visualizations/ChartCanvas";
 import type { SequenceWindow } from "../visualizations/renderers";
 import {
   renderBER,
+  renderBitErrors,
   renderBits,
   renderChannel,
   renderConstellation,
   renderCpCompare,
+  renderDecisionConstellation,
   renderParallelSerial,
   renderRemoveCp,
   renderResourceGrid,
@@ -62,10 +64,11 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
   }
 
   const isBitStep = step?.focus === "bits";
+  const isDemodStep = step?.id === "demod";
 
   return (
     <main className={`workspace ${isBitStep ? "bit-workspace" : ""}`}>
-      <section className={`main-visual ${isBitStep ? "bit-main-visual" : ""}`}>
+      <section className={`main-visual ${isBitStep ? "bit-main-visual" : ""} ${isDemodStep ? "demod-main-visual" : ""}`}>
         <div className="visual-header">
           <div>
             <span>{step?.group || "OFDM"}</span>
@@ -73,7 +76,7 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
           </div>
           <p>{step?.plain || ""}</p>
         </div>
-        {sequenceLength > 0 && (
+        {!isDemodStep && sequenceLength > 0 && (
           <SequenceWindowControl
             length={sequenceLength}
             value={effectiveSequenceWindow}
@@ -83,7 +86,24 @@ export function VisualizationDashboard({ store }: { store: SimulationStore }) {
         <ChartCanvas draw={drawMain} />
       </section>
       <section className="related-panel">
-        {store.mode === "实验模式" && store.experiment ? (
+        {isDemodStep ? (
+          <div className="related-visual-group">
+            {sequenceLength > 0 && (
+              <SequenceWindowControl
+                length={sequenceLength}
+                value={effectiveSequenceWindow}
+                onChange={setSequenceWindow}
+              />
+            )}
+            <div className="context-grid">
+              {relatedCharts.map((chart) => (
+                <article className="context-card" key={chart.id}>
+                  <ChartCanvas draw={chart.draw} />
+                </article>
+              ))}
+            </div>
+          </div>
+        ) : store.mode === "实验模式" && store.experiment ? (
           <div className="experiment-compare-grid">
             {store.experiment.cases.map((item) => (
               <article className="experiment-compare-card" key={item.label}>
@@ -162,6 +182,7 @@ function getSequenceLength(stepId: string | undefined, visuals: Visuals | undefi
   if (!stepId || !visuals) return 0;
   if (stepId === "source") return Math.min(visuals.bits?.length || 0, visuals.rxBits?.length || 0);
   if (stepId === "scramble") return Math.min(visuals.scrambleCompare?.inputBits?.length || 0, visuals.scrambleCompare?.outputBits?.length || 0);
+  if (stepId === "demod") return visuals.demodBits?.length || 0;
   if (stepId === "recover") return visuals.rxBits?.length || 0;
   return 0;
 }
@@ -189,6 +210,8 @@ function drawStepMain(
     renderRemoveCp(canvas, visuals.cpCompare, title);
   } else if (stepId === "sync") {
     renderWave(canvas, visuals.rxWaveform, title);
+  } else if (stepId === "demod") {
+    renderDecisionConstellation(canvas, visuals.decisionSymbols, visuals.idealConstellation, "判决星座图", { labels: "auto" });
   } else if (focus === "bits") {
     renderBits(canvas, stepId === "recover" ? visuals.rxBits : visuals.bits, title, sequenceWindow);
   } else if (focus === "resource") {
@@ -255,7 +278,13 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
     charts.push({ id: "ber", title: "BER / EVM", draw: (canvas) => renderBER(canvas, visuals.berCurve, metrics || {}, "BER / EVM") });
   }
 
-  else if (focus === "constellation" || focus === "equalized" || ["qam", "equalize", "demod"].includes(stepId)) {
+  else if (stepId === "demod") {
+    charts.push({ id: "decision-bits", title: "判决输出比特", draw: (canvas) => renderBits(canvas, visuals.demodBits, "判决输出比特", sequenceWindow) });
+    charts.push({ id: "decision-errors", title: "判决错误标记", draw: (canvas) => renderBitErrors(canvas, visuals.demodBits, "判决错误标记", sequenceWindow) });
+    charts.push({ id: "decision-input", title: "判决输入符号", draw: (canvas) => renderDecisionConstellation(canvas, visuals.decisionSymbols, visuals.idealConstellation, "判决输入符号", { compact: true, labels: "none" }) });
+  }
+
+  else if (focus === "constellation" || focus === "equalized" || ["qam", "equalize"].includes(stepId)) {
     charts.push({ id: "ideal-constellation", title: "理想星座", draw: (canvas) => renderConstellation(canvas, [], visuals.idealConstellation, "理想星座") });
     if (stepId !== "qam" && stepId !== "equalize") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
     if (stepId !== "equalize") charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });

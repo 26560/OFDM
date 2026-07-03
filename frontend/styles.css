@@ -375,6 +375,15 @@ button {
   min-height: 320px;
 }
 
+.demod-main-visual {
+  overflow: visible;
+}
+
+.demod-main-visual canvas {
+  height: clamp(380px, 48vh, 560px);
+  min-height: 380px;
+}
+
 .bit-main-visual {
   grid-template-rows: auto auto;
   align-content: start;
@@ -395,7 +404,7 @@ button {
 }
 
 .sequence-window-control {
-  margin: 10px 24px 0;
+  margin: 0;
   padding: 10px 12px;
   display: grid;
   grid-template-columns: minmax(150px, 190px) 1fr 1fr;
@@ -456,6 +465,15 @@ button {
 .related-panel {
   display: grid;
   gap: 14px;
+}
+
+.related-visual-group {
+  display: grid;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
 }
 
 .context-grid,

@@ -224,6 +224,23 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     ber = float(errors / max(1, len(tx_bits)))
     tx_symbols_data = tx_grid[plan.data_bins, :].T.reshape(-1)
     evm = float(np.sqrt(np.mean(np.abs(rx_symbols - tx_symbols_data) ** 2)) / max(np.sqrt(np.mean(np.abs(tx_symbols_data) ** 2)), 1e-9))
+    decision_symbol_count = min(len(rx_symbols), len(rx_interleaved) // m, len(interleaved) // m)
+    decision_symbols = []
+    for idx in range(decision_symbol_count):
+        start = idx * m
+        end = start + m
+        decision_bits = rx_interleaved[start:end]
+        reference_bits = interleaved[start:end]
+        decision_label = "".join(str(int(v)) for v in decision_bits)
+        reference_label = "".join(str(int(v)) for v in reference_bits)
+        symbol = rx_symbols[idx]
+        decision_symbols.append({
+            "x": float(np.real(symbol)),
+            "y": float(np.imag(symbol)),
+            "label": decision_label,
+            "referenceLabel": reference_label,
+            "error": bool(decision_label != reference_label),
+        })
 
     tx_spectrum = np.fft.fftshift(np.fft.fft(tx_waveform, n=512))
     rx_spectrum = np.fft.fftshift(np.fft.fft(rx_waveform, n=512))
@@ -234,6 +251,8 @@ def run_ofdm(params: Dict | None = None) -> Dict:
         "sourceBits": _bit_points(source_bits),
         "bits": _bit_points(tx_bits),
         "txBits": _bit_points(interleaved),
+        "demodBits": _bit_points(rx_interleaved, interleaved),
+        "decisionSymbols": decision_symbols,
         "rxBits": [{"x": int(i), "y": int(v), "error": bool(tx_bits[i] != rx_bits[i])} for i, v in enumerate(rx_bits)],
         "scrambleCompare": {
             "enabled": bool(params["coding_interleaving_enabled"]),

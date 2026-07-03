@@ -52,6 +52,11 @@ export interface ComplexPoint {
   label?: string;
 }
 
+export interface DecisionPoint extends ComplexPoint {
+  referenceLabel?: string;
+  error?: boolean;
+}
+
 export interface WavePoint {
   x: number;
   real: number;
@@ -69,6 +74,8 @@ export interface Visuals {
   sourceBits: Array<{ x: number; y: number; error?: boolean }>;
   bits: Array<{ x: number; y: number; error?: boolean }>;
   txBits: Array<{ x: number; y: number; error?: boolean }>;
+  demodBits: Array<{ x: number; y: number; error?: boolean }>;
+  decisionSymbols: DecisionPoint[];
   rxBits: Array<{ x: number; y: number; error?: boolean }>;
   scrambleCompare: {
     enabled: boolean;
