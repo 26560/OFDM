@@ -89,7 +89,7 @@ def _estimate_channel(
     params: Dict,
 ) -> np.ndarray:
     fft_size = params["fft_size"]
-    true_response = frequency_response(true_h, fft_size)
+    true_response = np.fft.fftshift(frequency_response(true_h, fft_size))
     if not params["channel_estimation_enabled"]:
         return np.ones_like(rx_grid, dtype=np.complex128)
     if len(plan.pilot_bins) == 0 or not params["pilots_enabled"]:
@@ -228,7 +228,7 @@ def run_ofdm(params: Dict | None = None) -> Dict:
     tx_spectrum = np.fft.fftshift(np.fft.fft(tx_waveform, n=512))
     rx_spectrum = np.fft.fftshift(np.fft.fft(rx_waveform, n=512))
     channel_db = 20 * np.log10(np.maximum(np.abs(np.fft.fftshift(h_true)), 1e-9))
-    est_db = 20 * np.log10(np.maximum(np.abs(np.fft.fftshift(h_est[:, 0])), 1e-9))
+    est_db = 20 * np.log10(np.maximum(np.abs(h_est[:, 0]), 1e-9))
 
     visuals = {
         "sourceBits": _bit_points(source_bits),
