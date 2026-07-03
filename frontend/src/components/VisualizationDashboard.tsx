@@ -259,7 +259,11 @@ function buildContextCharts(stepId: string, focus: string | undefined, visuals: 
     charts.push({ id: "ideal-constellation", title: "理想星座", draw: (canvas) => renderConstellation(canvas, [], visuals.idealConstellation, "理想星座") });
     if (stepId !== "qam" && stepId !== "equalize") charts.push({ id: "mapped-constellation", title: "映射后星座", draw: (canvas) => renderConstellation(canvas, visuals.mappedConstellation, visuals.idealConstellation, "映射后星座") });
     if (stepId !== "equalize") charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });
-    charts.push({ id: "post-equalization", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
+    if (stepId === "equalize") {
+      charts.push({ id: "pre-equalization", title: "均衡前星座", draw: (canvas) => renderConstellation(canvas, visuals.preEqualizationConstellation, visuals.idealConstellation, "均衡前星座") });
+    } else {
+      charts.push({ id: "post-equalization", title: "均衡后星座", draw: (canvas) => renderConstellation(canvas, visuals.postEqualizationConstellation, visuals.idealConstellation, "均衡后星座") });
+    }
   }
 
   else if (stepId === "parallel_serial") {
