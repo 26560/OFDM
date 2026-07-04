@@ -56,8 +56,6 @@ http://127.0.0.1:5173
 - 逐步浏览：左侧流程树支持任意步骤跳转。
 - 参数调节：BPSK/QPSK/16QAM/64QAM、FFT 点数、有效子载波、CP 长度、符号数、SNR、信道类型、CFO、均衡方式、导频、信道估计、同步误差、扰码/交织。
 - 可视化：比特流、星座图、资源栅格、IFFT 前频域分布、IFFT 后时域波形、CP 对比、发射/接收频谱、信道冲激响应、信道频率响应、FFT 后子载波、均衡前后星座、信道估计、BER/EVM、SNR-BER 曲线。
-- 双层解释：每一步都有“奶奶版解释”和“工程版解释”，并展示输入、输出、公式和性能影响。
-- 内置实验：CP 作用、SNR 影响、调制阶数影响、多径与均衡、导频与信道估计、CFO 影响。
 
 ## API
 
@@ -74,3 +72,5 @@ curl -X POST http://127.0.0.1:8000/api/simulate \
   -H 'Content-Type: application/json' \
   -d '{"params":{"modulation":"16QAM","snr_db":18,"channel_type":"multipath","equalizer":"MMSE"}}'
 ```
+
+~~实习小作业，vibe coding产物。不确保准确性。~~
